@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>memory-graph</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="graph" class="graph-canvas" aria-label="Knowledge graph"></div>
+
+    <header class="hud hud-top">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <strong>memory-graph</strong>
+          <span class="brand-sub">3D vector vault explorer</span>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button type="button" id="search-open" class="ghost-btn" title="Search (⌘K or /)">
+          Search
+          <kbd>⌘K</kbd>
+        </button>
+        <div class="seg" role="group" aria-label="View dimension">
+          <button type="button" data-dim="3" class="seg-btn active">3D</button>
+          <button type="button" data-dim="2" class="seg-btn">2D</button>
+        </div>
+        <div class="seg" role="group" aria-label="Edge mode">
+          <button type="button" data-edges="wikilinks" class="seg-btn">Wikilinks</button>
+          <button type="button" data-edges="semantic" class="seg-btn">Semantic</button>
+          <button type="button" data-edges="both" class="seg-btn active">Both</button>
+        </div>
+        <button type="button" id="reset-camera" class="ghost-btn">Reset camera</button>
+        <button type="button" id="refresh" class="ghost-btn">Refresh</button>
+      </div>
+    </header>
+
+    <aside class="hud hud-left">
+      <section>
+        <h2>Folders</h2>
+        <div id="folder-pills" class="pill-row"></div>
+      </section>
+      <section>
+        <h2>Tags</h2>
+        <label class="sr-only" for="tag-filter">Filter by tag</label>
+        <select id="tag-filter">
+          <option value="">All tags</option>
+        </select>
+      </section>
+      <section class="toggle-row">
+        <label>
+          <input type="checkbox" id="orphans-toggle" checked />
+          Show orphans
+        </label>
+      </section>
+      <section id="depth-panel" hidden>
+        <h2>Neighborhood</h2>
+        <div class="seg" role="group" aria-label="Neighborhood depth">
+          <button type="button" data-depth="all" class="seg-btn active">All</button>
+          <button type="button" data-depth="1" class="seg-btn">1-hop</button>
+          <button type="button" data-depth="2" class="seg-btn">2-hop</button>
+        </div>
+      </section>
+    </aside>
+
+    <aside class="hud hud-stats" id="stats-hud">
+      <div><span>Notes</span><strong id="stat-nodes">0</strong></div>
+      <div><span>Wikilinks</span><strong id="stat-wikilinks">0</strong></div>
+      <div><span>Semantic</span><strong id="stat-semantic">0</strong></div>
+      <div><span>Orphans</span><strong id="stat-orphans">0</strong></div>
+    </aside>
+
+    <div id="search-overlay" class="search-overlay" hidden>
+      <div class="search-panel" role="dialog" aria-modal="true" aria-label="Search notes">
+        <input
+          id="search-input"
+          type="search"
+          placeholder="Search title, path, tags, snippet…"
+          autocomplete="off"
+        />
+        <ul id="search-results" class="search-results"></ul>
+      </div>
+    </div>
+
+    <aside id="reader" class="reader" hidden>
+      <div class="reader-head">
+        <div>
+          <p class="reader-kicker" id="reader-path"></p>
+          <h1 id="reader-title"></h1>
+        </div>
+        <button type="button" id="reader-close" class="icon-btn" aria-label="Close reader">×</button>
+      </div>
+      <div class="badge-row" id="reader-badges"></div>
+      <div class="frontmatter" id="reader-frontmatter"></div>
+      <article id="reader-body" class="markdown-body"></article>
+      <section>
+        <h2>Backlinks</h2>
+        <ul id="reader-backlinks" class="link-list"></ul>
+      </section>
+      <section>
+        <h2>Similar notes</h2>
+        <ul id="reader-similar" class="link-list"></ul>
+      </section>
+    </aside>
+
+    <div id="status-toast" class="toast" hidden></div>
+
+    <script src="vendor/3d-force-graph.min.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
