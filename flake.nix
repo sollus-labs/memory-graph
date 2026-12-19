@@ -24,8 +24,9 @@
             dontBuild = true;
             installPhase = ''
               runHook preInstall
-              mkdir -p $out/share/memory-graph $out/bin
-              cp -r memory_graph web $out/share/memory-graph/
+              mkdir -p $out/share/memory-graph/web $out/bin
+              cp -r memory_graph $out/share/memory-graph/
+              cp web/index.html web/styles.css web/app.js web/favicon.svg $out/share/memory-graph/web/
               makeWrapper ${pkgs.python3}/bin/python3 $out/bin/memory-graph \
                 --add-flags "-m memory_graph" \
                 --prefix PYTHONPATH : $out/share/memory-graph \

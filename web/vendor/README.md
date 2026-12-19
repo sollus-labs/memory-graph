@@ -1,10 +1,8 @@
-# Vendored frontend libraries
+# Legacy vendored graph libraries
 
-These files are pinned so the UI works offline and over Tailscale with no CDN
-and no Node.js runtime on the server.
-
-- `3d-force-graph.min.js` — [3d-force-graph](https://github.com/vasturiano/3d-force-graph) v1.79.0 UMD bundle.
-  The bundle already includes Three.js, so the page loads this file alone.
-- `three.min.js` — Three.js r160 UMD build, vendored for reference and pinned
-  alongside the graph library. The UI does not load it separately, which avoids
-  duplicate-runtime warnings.
+The current explorer does not load these bundles. Graph layout, perspective
+projection, 2D flattening, edge drawing, and node rendering are implemented in
+`../app.js` with the browser's Canvas 2D API, so the UI works offline without
+WebGL, a CDN, or a Node.js runtime. These pinned files remain only as legacy
+artifacts from the previous renderer; the Nix package intentionally excludes
+them from its runtime output.
