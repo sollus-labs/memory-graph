@@ -29,11 +29,12 @@ The process never writes inside the knowledge directory. Hidden folders such as 
 ### UI
 
 - Orbit, zoom, and pan the 3D constellation; switch to 2D at any time
-- Color is the top-level folder; size follows connection degree; locked notes carry a gold ring
-- Wikilink edges show directional particles; semantic edges are translucent
+- Cartographic Paper (light) and Observatory Dark themes, saved in `localStorage`
+- Domain colors follow the top-level folder; locked notes carry an amber halo
+- Wikilink edges show directional particles; semantic edges are amber and translucent
 - Search with `Cmd+K` or `/`
-- Filter by folder, tag, orphans, and 1-hop / 2-hop neighborhood
-- Open a note in the reader drawer; click a `[[wikilink]]` to fly the camera to that note
+- Filter by domain, tag, orphans, and 1-hop / 2-hop neighborhood
+- Open a note in the reader drawer; click a `[[wikilink]]` chip to fly the camera to that note
 
 ## Nix flake
 

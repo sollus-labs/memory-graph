@@ -1,108 +1,208 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>memory-graph</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("memory-graph-theme");
+          if (saved === "light") document.documentElement.classList.remove("dark");
+          else document.documentElement.classList.add("dark");
+        } catch (err) {
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <div id="graph" class="graph-canvas" aria-label="Knowledge graph"></div>
+    <div id="label-layer" class="label-layer" aria-hidden="true"></div>
 
-    <header class="hud hud-top">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <div>
-          <strong>memory-graph</strong>
-          <span class="brand-sub">3D vector vault explorer</span>
-        </div>
+    <div id="hover-tooltip" class="hover-tooltip" hidden>
+      <div class="tooltip-path">
+        <span id="tooltip-dot" class="domain-dot"></span>
+        <span id="tooltip-path"></span>
       </div>
-      <div class="hud-actions">
-        <button type="button" id="search-open" class="ghost-btn" title="Search (⌘K or /)">
-          Search
-          <kbd>⌘K</kbd>
-        </button>
-        <div class="seg" role="group" aria-label="View dimension">
-          <button type="button" data-dim="3" class="seg-btn active">3D</button>
-          <button type="button" data-dim="2" class="seg-btn">2D</button>
-        </div>
-        <div class="seg" role="group" aria-label="Edge mode">
-          <button type="button" data-edges="wikilinks" class="seg-btn">Wikilinks</button>
-          <button type="button" data-edges="semantic" class="seg-btn">Semantic</button>
-          <button type="button" data-edges="both" class="seg-btn active">Both</button>
-        </div>
-        <button type="button" id="reset-camera" class="ghost-btn">Reset camera</button>
-        <button type="button" id="refresh" class="ghost-btn">Refresh</button>
+      <strong id="tooltip-title"></strong>
+      <div id="tooltip-meta" class="tooltip-meta"></div>
+    </div>
+
+    <header class="command-bar" id="command-bar">
+      <button type="button" id="search-open" class="search-pill" title="Search vault (⌘K)">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M16 16.5 20 20.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <span>Search vault...</span>
+        <kbd>⌘K</kbd>
+      </button>
+      <span class="bar-divider" aria-hidden="true"></span>
+      <div class="seg" role="group" aria-label="View dimension">
+        <button type="button" data-dim="3" class="seg-btn active">3D</button>
+        <button type="button" data-dim="2" class="seg-btn">2D</button>
+      </div>
+      <span class="bar-divider" aria-hidden="true"></span>
+      <div class="seg" role="group" aria-label="Edge mode">
+        <button type="button" data-edges="wikilinks" class="seg-btn">[[Wikilinks]]</button>
+        <button type="button" data-edges="semantic" class="seg-btn">Semantic</button>
+        <button type="button" data-edges="both" class="seg-btn active">Both</button>
       </div>
     </header>
 
-    <aside class="hud hud-left">
-      <section>
-        <h2>Folders</h2>
-        <div id="folder-pills" class="pill-row"></div>
+    <aside class="filter-rail" id="filter-rail">
+      <div class="rail-brand">
+        <div class="brand-lockup">
+          <span class="hub-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+              <circle cx="5" cy="7" r="1.7" fill="currentColor" />
+              <circle cx="19" cy="8" r="1.7" fill="currentColor" />
+              <circle cx="7" cy="18" r="1.7" fill="currentColor" />
+              <path d="M8 8.2 10.4 10.4M15.6 9.2 13.6 10.8M8.4 16.4 10.6 13.8" stroke="currentColor" stroke-width="1.4" />
+            </svg>
+          </span>
+          <div>
+            <strong>memory-graph</strong>
+            <span>vault/vector-atlas</span>
+          </div>
+        </div>
+        <button type="button" id="rail-reset" class="text-btn">Reset</button>
+      </div>
+
+      <section class="rail-section">
+        <div class="section-head">
+          <h2>Domains</h2>
+          <span id="folder-count" class="tabular">0 folders</span>
+        </div>
+        <div id="domain-list" class="domain-list"></div>
       </section>
-      <section>
-        <h2>Tags</h2>
-        <label class="sr-only" for="tag-filter">Filter by tag</label>
-        <select id="tag-filter">
-          <option value="">All tags</option>
-        </select>
-      </section>
-      <section class="toggle-row">
-        <label>
-          <input type="checkbox" id="orphans-toggle" checked />
-          Show orphans
-        </label>
-      </section>
-      <section id="depth-panel" hidden>
-        <h2>Neighborhood</h2>
-        <div class="seg" role="group" aria-label="Neighborhood depth">
+
+      <section class="rail-section">
+        <div class="section-head">
+          <h2>Neighborhood depth</h2>
+        </div>
+        <div class="seg seg-3" role="group" aria-label="Neighborhood depth">
           <button type="button" data-depth="all" class="seg-btn active">All</button>
           <button type="button" data-depth="1" class="seg-btn">1-hop</button>
           <button type="button" data-depth="2" class="seg-btn">2-hop</button>
         </div>
       </section>
+
+      <section class="rail-section">
+        <div class="section-head">
+          <h2>Tags</h2>
+        </div>
+        <div id="tag-chips" class="tag-chips"></div>
+      </section>
+
+      <section class="rail-foot">
+        <label class="orphan-toggle">
+          <input type="checkbox" id="orphans-toggle" checked />
+          Show orphan notes
+        </label>
+        <div class="legend-card">
+          <span class="halo-swatch" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+              <rect x="9.2" y="11" width="5.6" height="4.4" rx="1" fill="currentColor" />
+              <path d="M10.2 11V9.4a1.8 1.8 0 0 1 3.6 0V11" fill="none" stroke="currentColor" stroke-width="1.4" />
+            </svg>
+          </span>
+          <div>
+            <strong>Locked note halo</strong>
+            <span>Amber ring marks notes with locked: true</span>
+          </div>
+        </div>
+      </section>
     </aside>
 
-    <aside class="hud hud-stats" id="stats-hud">
-      <div><span>Notes</span><strong id="stat-nodes">0</strong></div>
-      <div><span>Wikilinks</span><strong id="stat-wikilinks">0</strong></div>
-      <div><span>Semantic</span><strong id="stat-semantic">0</strong></div>
-      <div><span>Orphans</span><strong id="stat-orphans">0</strong></div>
+    <aside class="telemetry-pill" id="stats-hud">
+      <span>Notes <strong id="stat-nodes" class="tabular">0</strong></span>
+      <span>Wikilinks <strong id="stat-wikilinks" class="tabular">0</strong></span>
+      <span>Semantic <strong id="stat-semantic" class="tabular">0</strong></span>
+      <span>Orphans <strong id="stat-orphans" class="tabular">0</strong></span>
     </aside>
+
+    <div class="camera-dock">
+      <button type="button" id="reset-camera" class="dock-btn">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7" />
+          <path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        </svg>
+        Reset camera
+      </button>
+      <span class="bar-divider" aria-hidden="true"></span>
+      <button type="button" id="refresh" class="icon-btn" title="Refresh graph" aria-label="Refresh graph">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19.5 12a7.5 7.5 0 1 1-2.1-5.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          <path d="M19.5 4.8v4.4h-4.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+      <button type="button" id="theme-toggle" class="icon-btn" title="Toggle theme" aria-label="Toggle light and dark theme">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7" />
+          <path d="M12 3.2v2.2M12 18.6v2.2M3.2 12h2.2M18.6 12h2.2M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        </svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M16.8 14.2A6.4 6.4 0 0 1 9.8 7.2 6.6 6.6 0 1 0 16.8 14.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
 
     <div id="search-overlay" class="search-overlay" hidden>
-      <div class="search-panel" role="dialog" aria-modal="true" aria-label="Search notes">
-        <input
-          id="search-input"
-          type="search"
-          placeholder="Search title, path, tags, snippet…"
-          autocomplete="off"
-        />
+      <div class="search-modal" role="dialog" aria-modal="true" aria-label="Command search">
+        <div class="search-head">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <path d="M16 16.5 20 20.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Jump to note by title, #tag, or content..."
+            autocomplete="off"
+          />
+          <button type="button" id="search-esc" class="esc-btn">ESC</button>
+        </div>
         <ul id="search-results" class="search-results"></ul>
       </div>
     </div>
 
     <aside id="reader" class="reader" hidden>
       <div class="reader-head">
-        <div>
-          <p class="reader-kicker" id="reader-path"></p>
-          <h1 id="reader-title"></h1>
+        <div class="reader-meta">
+          <div class="badge-row" id="reader-badges"></div>
+          <p class="reader-path" id="reader-path"></p>
         </div>
-        <button type="button" id="reader-close" class="icon-btn" aria-label="Close reader">×</button>
+        <button type="button" id="reader-close" class="icon-btn" aria-label="Close reader">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </button>
       </div>
-      <div class="badge-row" id="reader-badges"></div>
-      <div class="frontmatter" id="reader-frontmatter"></div>
-      <article id="reader-body" class="markdown-body"></article>
-      <section>
-        <h2>Backlinks</h2>
-        <ul id="reader-backlinks" class="link-list"></ul>
-      </section>
-      <section>
-        <h2>Similar notes</h2>
-        <ul id="reader-similar" class="link-list"></ul>
-      </section>
+      <div class="reader-scroll">
+        <h2 id="reader-title"></h2>
+        <div class="frontmatter-box" id="reader-frontmatter"></div>
+        <article id="reader-body" class="markdown-body"></article>
+        <section class="reader-section">
+          <div class="section-head">
+            <h3>Backlinks</h3>
+            <span id="backlink-count" class="tabular">0</span>
+          </div>
+          <div id="reader-backlinks" class="card-list"></div>
+        </section>
+        <section class="reader-section">
+          <div class="section-head">
+            <h3>Semantically similar</h3>
+            <span class="cosine-label">cosine</span>
+          </div>
+          <div id="reader-similar" class="card-list"></div>
+        </section>
+      </div>
     </aside>
 
     <div id="status-toast" class="toast" hidden></div>

@@ -1,13 +1,23 @@
 (() => {
-  const FOLDER_COLORS = [
-    "#7ce7ff",
-    "#b794ff",
-    "#7dffb3",
-    "#ffd27c",
-    "#ff8fb8",
-    "#8fb4ff",
-    "#ffb38a",
-    "#9af0e0",
+  const THEME_KEY = "memory-graph-theme";
+  const DOMAIN_COLORS = {
+    "bdk-main-work": "#0F766E",
+    bdk_research: "#1D4ED8",
+    blocksci: "#7C3AED",
+    coinswap: "#D97707",
+    general: "#475569",
+    agents: "#BE123C",
+    root: "#475569",
+  };
+  const FALLBACK_COLORS = [
+    "#0F766E",
+    "#1D4ED8",
+    "#7C3AED",
+    "#D97707",
+    "#475569",
+    "#BE123C",
+    "#0E7490",
+    "#4338CA",
   ];
 
   const state = {
@@ -22,14 +32,21 @@
     hoverId: null,
     depth: "all",
     searchIndex: 0,
+    theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
   };
 
   const els = {
     graph: document.getElementById("graph"),
-    folderPills: document.getElementById("folder-pills"),
-    tagFilter: document.getElementById("tag-filter"),
+    labelLayer: document.getElementById("label-layer"),
+    tooltip: document.getElementById("hover-tooltip"),
+    tooltipDot: document.getElementById("tooltip-dot"),
+    tooltipPath: document.getElementById("tooltip-path"),
+    tooltipTitle: document.getElementById("tooltip-title"),
+    tooltipMeta: document.getElementById("tooltip-meta"),
+    domainList: document.getElementById("domain-list"),
+    folderCount: document.getElementById("folder-count"),
+    tagChips: document.getElementById("tag-chips"),
     orphansToggle: document.getElementById("orphans-toggle"),
-    depthPanel: document.getElementById("depth-panel"),
     stats: {
       nodes: document.getElementById("stat-nodes"),
       wikilinks: document.getElementById("stat-wikilinks"),
@@ -47,31 +64,30 @@
     readerBody: document.getElementById("reader-body"),
     readerBacklinks: document.getElementById("reader-backlinks"),
     readerSimilar: document.getElementById("reader-similar"),
+    backlinkCount: document.getElementById("backlink-count"),
     toast: document.getElementById("status-toast"),
+    refresh: document.getElementById("refresh"),
   };
 
   const Graph = new ForceGraph3D(els.graph)
-    .backgroundColor("#07090f")
+    .backgroundColor("rgba(0,0,0,0)")
     .showNavInfo(false)
     .nodeRelSize(5)
-    .nodeOpacity(0.92)
-    .nodeResolution(12)
-    .linkOpacity(0.55)
-    .linkWidth((link) => (link.kind === "semantic" ? 0.4 : 1.1))
+    .nodeOpacity(0.94)
+    .nodeResolution(16)
+    .linkOpacity(0.7)
+    .linkWidth((link) => (link.kind === "semantic" ? 0.55 : 1.15))
     .linkColor((link) => linkColor(link))
-    .linkDirectionalParticles((link) =>
-      link.kind === "wikilink" && !link._dim ? 3 : 0
-    )
-    .linkDirectionalParticleWidth(1.6)
+    .linkDirectionalParticles((link) => (link.kind === "wikilink" && !link._dim ? 3 : 0))
+    .linkDirectionalParticleWidth(1.7)
     .linkDirectionalParticleSpeed(0.006)
-    .linkDirectionalParticleColor(() => "#d7f7ff")
-    .nodeLabel((node) => nodeLabel(node))
+    .linkDirectionalParticleColor(() => (state.theme === "dark" ? "#80D5CB" : "#0F766E"))
+    .nodeLabel(() => "")
     .nodeColor((node) => nodeColor(node))
-    .nodeVal((node) => Math.max(1, node.degree || 1))
-    .nodeThreeObject((node) => lockedMarker(node))
-    .nodeThreeObjectExtend(true)
-    .onNodeHover((node) => {
+    .nodeVal((node) => (node.degree === 0 ? 0.7 : Math.max(1.1, node.degree || 1)))
+    .onNodeHover((node, _prev, event) => {
       state.hoverId = node ? node.id : null;
+      updateTooltip(node, event);
       Graph.nodeColor(Graph.nodeColor());
       Graph.linkColor(Graph.linkColor());
     })
@@ -92,15 +108,28 @@
     if (!state.selectedId) Graph.zoomToFit(500, 90);
   });
 
-  function folderColor(folder) {
-    const folders = state.graph ? state.graph.folders : [];
-    const index = Math.max(0, folders.indexOf(folder));
-    return FOLDER_COLORS[index % FOLDER_COLORS.length];
+  makeCanvasTransparent();
+
+  function makeCanvasTransparent() {
+    const renderer = typeof Graph.renderer === "function" ? Graph.renderer() : null;
+    if (renderer && typeof renderer.setClearColor === "function") {
+      renderer.setClearColor(0x000000, 0);
+    }
+    const canvas = els.graph.querySelector("canvas");
+    if (canvas) canvas.style.background = "transparent";
   }
 
-  function nodeLabel(node) {
-    const lock = node.locked ? " · locked" : "";
-    return `${node.title}${lock}\n${node.path}`;
+  function hashFolder(name) {
+    let hash = 0;
+    for (let i = 0; i < name.length; i += 1) {
+      hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+    }
+    return hash;
+  }
+
+  function folderColor(folder) {
+    if (DOMAIN_COLORS[folder]) return DOMAIN_COLORS[folder];
+    return FALLBACK_COLORS[hashFolder(folder) % FALLBACK_COLORS.length];
   }
 
   function neighborhood(rootId, depth) {
@@ -164,9 +193,10 @@
   function nodeColor(node) {
     const base = folderColor(node.folder);
     const focus = highlightSet();
-    if (focus && !focus.has(node.id)) return "rgba(90, 100, 130, 0.18)";
-    if (node.id === state.selectedId) return "#ffffff";
-    if (node.locked) return "#f5c16c";
+    if (focus && !focus.has(node.id)) {
+      return state.theme === "dark" ? "rgba(90, 100, 104, 0.22)" : "rgba(110, 121, 119, 0.22)";
+    }
+    if (node.degree === 0) return `${base}99`;
     return base;
   }
 
@@ -176,20 +206,11 @@
     const focus = highlightSet();
     const dim = focus && !(focus.has(source) && focus.has(target));
     link._dim = Boolean(dim);
-    if (dim) return "rgba(80, 90, 120, 0.08)";
-    if (link.kind === "semantic") return "rgba(183, 148, 255, 0.28)";
-    return "rgba(124, 231, 255, 0.7)";
-  }
-
-  function lockedMarker(node) {
-    if (!node.locked || typeof THREE === "undefined") return null;
-    const geometry = new THREE.TorusGeometry(6.5, 0.45, 8, 24);
-    const material = new THREE.MeshBasicMaterial({
-      color: 0xf5c16c,
-      transparent: true,
-      opacity: 0.9,
-    });
-    return new THREE.Mesh(geometry, material);
+    if (dim) return state.theme === "dark" ? "rgba(80, 90, 94, 0.1)" : "rgba(110, 121, 119, 0.12)";
+    if (link.kind === "semantic") {
+      return state.theme === "dark" ? "rgba(255, 183, 125, 0.38)" : "rgba(217, 119, 7, 0.38)";
+    }
+    return state.theme === "dark" ? "rgba(128, 213, 203, 0.78)" : "rgba(15, 118, 110, 0.72)";
   }
 
   function passesHudFilters(node) {
@@ -213,9 +234,7 @@
 
   function visibleEdges() {
     const allowed = new Set(visibleNodes().map((node) => node.id));
-    return catalogEdges().filter(
-      (edge) => allowed.has(edge.source) && allowed.has(edge.target)
-    );
+    return catalogEdges().filter((edge) => allowed.has(edge.source) && allowed.has(edge.target));
   }
 
   function applyGraphData() {
@@ -245,7 +264,7 @@
       node.x || node.y || node.z
         ? { x: node.x * distRatio, y: node.y * distRatio, z: (node.z || 0) * distRatio }
         : { x: 0, y: 0, z: distance };
-    Graph.cameraPosition(next, node, 900);
+    Graph.cameraPosition(next, node, 550);
   }
 
   async function fetchJson(url) {
@@ -263,25 +282,35 @@
     if (!state.folders.size) {
       payload.folders.forEach((folder) => state.folders.add(folder));
     } else {
-      state.folders = new Set(
-        [...state.folders].filter((folder) => payload.folders.includes(folder))
-      );
+      state.folders = new Set([...state.folders].filter((folder) => payload.folders.includes(folder)));
       if (!state.folders.size) payload.folders.forEach((folder) => state.folders.add(folder));
     }
     renderHud();
     applyGraphData();
+    makeCanvasTransparent();
     window.setTimeout(() => Graph.zoomToFit(600, 90), 900);
+  }
+
+  function folderCounts() {
+    const counts = {};
+    for (const node of state.graph.nodes) {
+      counts[node.folder] = (counts[node.folder] || 0) + 1;
+    }
+    return counts;
   }
 
   function renderHud() {
     const { folders, tags, stats } = state.graph;
-    els.folderPills.innerHTML = "";
+    const counts = folderCounts();
+    els.folderCount.textContent = `${folders.length} folders`;
+    els.domainList.innerHTML = "";
     folders.forEach((folder) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "pill" + (state.folders.has(folder) ? " active" : "");
-      button.textContent = folder;
-      button.style.boxShadow = `inset 0 0 0 1px ${folderColor(folder)}55`;
+      button.className = "domain-row" + (state.folders.has(folder) ? "" : " inactive");
+      button.innerHTML = `<span class="domain-dot" style="background:${folderColor(folder)}"></span><span class="domain-name">${escapeHtml(
+        folder
+      )}</span><span class="tabular">${counts[folder] || 0}</span>`;
       button.addEventListener("click", () => {
         if (state.folders.has(folder)) state.folders.delete(folder);
         else state.folders.add(folder);
@@ -289,18 +318,22 @@
         renderHud();
         applyGraphData();
       });
-      els.folderPills.appendChild(button);
+      els.domainList.appendChild(button);
     });
 
-    const current = state.tag;
-    els.tagFilter.innerHTML = '<option value="">All tags</option>';
+    els.tagChips.innerHTML = "";
     tags.forEach((tag) => {
-      const option = document.createElement("option");
-      option.value = tag;
-      option.textContent = tag;
-      els.tagFilter.appendChild(option);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "tag-chip" + (state.tag === tag ? " active" : "");
+      button.textContent = `#${tag}`;
+      button.addEventListener("click", () => {
+        state.tag = state.tag === tag ? "" : tag;
+        renderHud();
+        applyGraphData();
+      });
+      els.tagChips.appendChild(button);
     });
-    els.tagFilter.value = current;
 
     els.stats.nodes.textContent = String(stats.node_count);
     els.stats.wikilinks.textContent = String(stats.wikilink_count);
@@ -455,32 +488,48 @@
     return null;
   }
 
+  function formatFrontmatterValue(value) {
+    if (Array.isArray(value)) return value.join(", ");
+    if (typeof value === "boolean") return value ? "true" : "false";
+    if (value == null) return "null";
+    return String(value);
+  }
+
   async function openNote(path) {
     const note = await fetchJson(`/api/note?path=${encodeURIComponent(path)}`);
     const noteIndex = new Map(state.graph.nodes.map((node) => [node.path, node]));
     els.reader.hidden = false;
+    document.body.classList.add("reader-open");
     els.readerPath.textContent = note.path;
     els.readerTitle.textContent = note.title;
     els.readerBadges.innerHTML = "";
     const folderBadge = document.createElement("span");
-    folderBadge.className = "badge";
-    folderBadge.textContent = note.folder;
+    folderBadge.className = "domain-badge";
+    folderBadge.innerHTML = `<span class="domain-dot" style="background:${folderColor(note.folder)}"></span>${escapeHtml(
+      note.folder
+    )}`;
     els.readerBadges.appendChild(folderBadge);
-    note.tags.forEach((tag) => {
-      const badge = document.createElement("span");
-      badge.className = "badge";
-      badge.textContent = tag;
-      els.readerBadges.appendChild(badge);
-    });
     if (note.locked) {
       const locked = document.createElement("span");
-      locked.className = "badge locked";
-      locked.textContent = "locked";
+      locked.className = "locked-pill";
+      locked.textContent = "Locked";
       els.readerBadges.appendChild(locked);
     }
-    els.readerFrontmatter.innerHTML = Object.entries(note.frontmatter || {})
-      .map(([key, value]) => `<div>${escapeHtml(key)}: ${escapeHtml(JSON.stringify(value))}</div>`)
+
+    const entries = Object.entries(note.frontmatter || {}).filter(([key]) => key !== "tags");
+    const cells = entries
+      .map(
+        ([key, value]) =>
+          `<div class="fm-key">${escapeHtml(key)}</div><div class="fm-val">${escapeHtml(formatFrontmatterValue(value))}</div>`
+      )
       .join("");
+    const tagRow = note.tags.length
+      ? `<div class="fm-tags"><span class="fm-key">tags</span>${note.tags
+          .map((tag) => `<span class="tag-chip">#${escapeHtml(tag)}</span>`)
+          .join("")}</div>`
+      : "";
+    els.readerFrontmatter.innerHTML = cells + tagRow;
+
     const markdown = note.markdown.replace(new RegExp(`^#\\s+${escapeRegExp(note.title)}\\s*\\n+`), "");
     els.readerBody.innerHTML = renderMarkdown(markdown, noteIndex);
     els.readerBody.querySelectorAll("[data-note]").forEach((anchor) => {
@@ -489,50 +538,59 @@
         selectNode(anchor.getAttribute("data-note"), { fly: true, open: true });
       });
     });
-    renderLinkList(els.readerBacklinks, note.backlinks, (item) => item.path, (item) => item.title);
-    renderLinkList(
-      els.readerSimilar,
-      note.similar_notes,
-      (item) => item.path,
-      (item) => `${item.title} · ${item.score.toFixed(2)}`
-    );
+
+    els.backlinkCount.textContent = String(note.backlinks.length);
+    renderBacklinks(note.backlinks);
+    renderSimilar(note.similar_notes);
   }
 
-  function renderLinkList(list, items, pathOf, labelOf) {
-    list.innerHTML = "";
+  function renderBacklinks(items) {
+    els.readerBacklinks.innerHTML = "";
     if (!items.length) {
-      const empty = document.createElement("li");
-      empty.innerHTML = "<small>None</small>";
-      list.appendChild(empty);
+      els.readerBacklinks.innerHTML = `<div class="card-path">None</div>`;
       return;
     }
     items.forEach((item) => {
-      const li = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
-      button.innerHTML = `${escapeHtml(labelOf(item))}<small>${escapeHtml(pathOf(item))}</small>`;
-      button.addEventListener("click", () => {
-        selectNode(pathOf(item), { fly: true, open: true });
-      });
-      li.appendChild(button);
-      list.appendChild(li);
+      button.className = "note-card";
+      button.innerHTML = `<div class="card-top"><strong>${escapeHtml(item.title)}</strong><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16 8M10 8h6v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div><span class="card-path">${escapeHtml(
+        item.path
+      )}</span>`;
+      button.addEventListener("click", () => selectNode(item.path, { fly: true, open: true }));
+      els.readerBacklinks.appendChild(button);
+    });
+  }
+
+  function renderSimilar(items) {
+    els.readerSimilar.innerHTML = "";
+    if (!items.length) {
+      els.readerSimilar.innerHTML = `<div class="card-path">None</div>`;
+      return;
+    }
+    items.forEach((item) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "note-card";
+      button.innerHTML = `<div class="card-top"><strong>${escapeHtml(item.title)}</strong><span class="score">${item.score.toFixed(
+        2
+      )}</span></div><span class="card-path">${escapeHtml(item.path)}</span>`;
+      button.addEventListener("click", () => selectNode(item.path, { fly: true, open: true }));
+      els.readerSimilar.appendChild(button);
     });
   }
 
   function closeReader() {
     els.reader.hidden = true;
+    document.body.classList.remove("reader-open");
     state.selectedId = null;
-    els.depthPanel.hidden = true;
     applyGraphData();
   }
 
   async function selectNode(nodeId, { fly, open }) {
     state.selectedId = nodeId;
-    els.depthPanel.hidden = false;
     applyGraphData();
-    if (fly) {
-      window.setTimeout(() => flyTo(nodeId), 50);
-    }
+    if (fly) window.setTimeout(() => flyTo(nodeId), 50);
     if (open) {
       try {
         await openNote(nodeId);
@@ -551,7 +609,7 @@
   }
 
   function searchNotes(query) {
-    const q = query.trim().toLowerCase();
+    const q = query.trim().toLowerCase().replace(/^#/, "");
     const nodes = state.graph ? state.graph.nodes : [];
     if (!q) return nodes.slice(0, 12);
     return nodes
@@ -575,6 +633,10 @@
       .map((item) => item.node);
   }
 
+  function lockSvg() {
+    return `<svg class="lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="8" rx="1.5" fill="currentColor"/><path d="M8.5 11V8.6a3.5 3.5 0 0 1 7 0V11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
+  }
+
   function renderSearch(query) {
     const results = searchNotes(query);
     state.searchIndex = 0;
@@ -583,10 +645,13 @@
       const li = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
-      button.className = index === 0 ? "active" : "";
-      button.innerHTML = `${escapeHtml(node.title)}<small>${escapeHtml(node.path)} · ${escapeHtml(
-        node.snippet || ""
-      )}</small>`;
+      button.className = "search-hit" + (index === 0 ? " active" : "");
+      const tags = (node.tags || []).map((tag) => `#${tag}`).join(" ");
+      button.innerHTML = `<span class="domain-dot" style="background:${folderColor(node.folder)}"></span><span><strong>${escapeHtml(
+        node.title
+      )}${node.locked ? lockSvg() : ""}</strong><span class="search-path">${escapeHtml(node.path)}${
+        tags ? " · " + escapeHtml(tags) : ""
+      }</span></span><span class="fly-to">Fly to →</span>`;
       button.addEventListener("click", () => chooseSearch(node.id));
       li.appendChild(button);
       els.searchResults.appendChild(li);
@@ -609,18 +674,110 @@
     selectNode(nodeId, { fly: true, open: true });
   }
 
+  function updateTooltip(node, event) {
+    if (!node) {
+      els.tooltip.hidden = true;
+      return;
+    }
+    els.tooltip.hidden = false;
+    els.tooltipDot.style.background = folderColor(node.folder);
+    els.tooltipPath.textContent = node.path;
+    els.tooltipTitle.textContent = node.title;
+    const bits = [];
+    if (node.locked) bits.push("Locked");
+    bits.push(`${node.degree} links`);
+    if (node.tags && node.tags.length) bits.push(node.tags.map((tag) => `#${tag}`).join(" "));
+    els.tooltipMeta.textContent = bits.join(" • ");
+    const x = event && event.clientX != null ? event.clientX + 16 : 24;
+    const y = event && event.clientY != null ? event.clientY + 16 : 24;
+    els.tooltip.style.left = `${Math.min(x, window.innerWidth - 300)}px`;
+    els.tooltip.style.top = `${Math.min(y, window.innerHeight - 110)}px`;
+  }
+
+  function labeledIds() {
+    const ids = new Set();
+    if (state.selectedId) ids.add(state.selectedId);
+    if (state.hoverId) {
+      ids.add(state.hoverId);
+      const hood = neighborhood(state.hoverId, 1);
+      if (hood) hood.forEach((id) => ids.add(id));
+    } else if (state.selectedId) {
+      const hood = neighborhood(state.selectedId, 1);
+      if (hood) hood.forEach((id) => ids.add(id));
+    }
+    return ids;
+  }
+
+  function syncOverlays() {
+    const nodes = Graph.graphData().nodes || [];
+    const labels = labeledIds();
+    const html = [];
+    for (const node of nodes) {
+      if (node.x == null) continue;
+      const coords = Graph.graph2ScreenCoords(node.x, node.y, node.z || 0);
+      if (!coords) continue;
+      if (node.locked) {
+        html.push(`<span class="node-halo" style="left:${coords.x}px;top:${coords.y}px"></span>`);
+      }
+      if (node.degree === 0) {
+        html.push(`<span class="node-orphan" style="left:${coords.x}px;top:${coords.y}px"></span>`);
+      }
+      if (labels.has(node.id)) {
+        html.push(
+          `<span class="node-label" style="left:${coords.x}px;top:${coords.y}px">${escapeHtml(node.title)}</span>`
+        );
+      }
+    }
+    els.labelLayer.innerHTML = html.join("");
+    requestAnimationFrame(syncOverlays);
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch (err) {
+      /* ignore quota / private mode */
+    }
+    Graph.linkColor(Graph.linkColor());
+    Graph.nodeColor(Graph.nodeColor());
+    Graph.linkDirectionalParticleColor(() => (theme === "dark" ? "#80D5CB" : "#0F766E"));
+    makeCanvasTransparent();
+  }
+
+  function resetAtlas() {
+    if (state.graph) {
+      state.folders = new Set(state.graph.folders);
+      state.tag = "";
+      state.showOrphans = true;
+      els.orphansToggle.checked = true;
+      state.depth = "all";
+      document.querySelectorAll("[data-depth]").forEach((item) => {
+        item.classList.toggle("active", item.getAttribute("data-depth") === "all");
+      });
+      renderHud();
+    }
+    closeReader();
+    Graph.zoomToFit(700, 90);
+  }
+
   document.getElementById("search-open").addEventListener("click", openSearch);
+  document.getElementById("search-esc").addEventListener("click", closeSearch);
   document.getElementById("reader-close").addEventListener("click", closeReader);
-  document.getElementById("reset-camera").addEventListener("click", () => Graph.zoomToFit(700, 48));
-  document.getElementById("refresh").addEventListener("click", () => {
+  document.getElementById("rail-reset").addEventListener("click", resetAtlas);
+  document.getElementById("reset-camera").addEventListener("click", () => Graph.zoomToFit(700, 90));
+  document.getElementById("theme-toggle").addEventListener("click", () => {
+    applyTheme(state.theme === "dark" ? "light" : "dark");
+  });
+  els.refresh.addEventListener("click", () => {
+    els.refresh.classList.remove("spinning");
+    void els.refresh.offsetWidth;
+    els.refresh.classList.add("spinning");
     loadGraph().catch((error) => toast(error.message));
   });
   els.orphansToggle.addEventListener("change", () => {
     state.showOrphans = els.orphansToggle.checked;
-    applyGraphData();
-  });
-  els.tagFilter.addEventListener("change", () => {
-    state.tag = els.tagFilter.value;
     applyGraphData();
   });
   document.querySelectorAll("[data-dim]").forEach((button) => {
@@ -630,7 +787,7 @@
       state.dim = Number(button.getAttribute("data-dim"));
       Graph.numDimensions(state.dim);
       Graph.d3ReheatSimulation();
-      window.setTimeout(() => Graph.zoomToFit(700, 80), 900);
+      window.setTimeout(() => Graph.zoomToFit(700, 90), 900);
     });
   });
   document.querySelectorAll("[data-edges]").forEach((button) => {
@@ -672,7 +829,10 @@
   });
   window.addEventListener("keydown", (event) => {
     const meta = event.metaKey || event.ctrlKey;
-    if ((meta && event.key.toLowerCase() === "k") || (event.key === "/" && els.searchOverlay.hidden && document.activeElement.tagName !== "INPUT")) {
+    if (
+      (meta && event.key.toLowerCase() === "k") ||
+      (event.key === "/" && els.searchOverlay.hidden && document.activeElement.tagName !== "INPUT")
+    ) {
       event.preventDefault();
       openSearch();
     } else if (event.key === "Escape") {
@@ -680,10 +840,18 @@
       else if (!els.reader.hidden) closeReader();
     }
   });
+  window.addEventListener("mousemove", (event) => {
+    if (!els.tooltip.hidden && state.hoverId) {
+      els.tooltip.style.left = `${Math.min(event.clientX + 16, window.innerWidth - 300)}px`;
+      els.tooltip.style.top = `${Math.min(event.clientY + 16, window.innerHeight - 110)}px`;
+    }
+  });
   window.addEventListener("resize", () => {
     Graph.width(window.innerWidth);
     Graph.height(window.innerHeight);
   });
 
+  applyTheme(state.theme);
+  requestAnimationFrame(syncOverlays);
   loadGraph().catch((error) => toast(error.message));
 })();
