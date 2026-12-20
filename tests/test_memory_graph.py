@@ -361,7 +361,7 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("text/html", content_type)
         self.assertIn("memory-graph", body.lower())
-        self.assertIn('<canvas id="graph"', body)
+        self.assertRegex(body, r'<canvas\b(?=[^>]*\bid="graph")')
         self.assertIn('id="graph-axes"', body)
         self.assertIn('type="module" src="app.js"', body)
         self.assertIn('id="projection-mode"', body)
