@@ -1,35 +1,60 @@
 (() => {
   const THEME_KEY = "memory-graph-theme";
   const DOMAIN_COLORS = {
-    "bdk-main-work": "#0F766E",
-    bdk_research: "#1D4ED8",
-    blocksci: "#7C3AED",
-    coinswap: "#D97707",
-    general: "#475569",
-    agents: "#BE123C",
-    root: "#475569",
+    "bdk-main-work": "#F5F5F5",
+    bdk_research: "#D4D4D4",
+    blocksci: "#A3A3A3",
+    coinswap: "#F3A871",
+    general: "#737373",
+    agents: "#E5E5E5",
+    root: "#737373",
   };
-  const FALLBACK_COLORS = [
-    "#0F766E",
-    "#1D4ED8",
-    "#7C3AED",
-    "#D97707",
-    "#475569",
-    "#BE123C",
-    "#0E7490",
-    "#4338CA",
-  ];
+  const FALLBACK_COLORS = ["#F5F5F5", "#D4D4D4", "#A3A3A3", "#737373", "#E5E5E5", "#F3A871"];
+  const LIGHT_DOMAIN_COLORS = {
+    "bdk-main-work": "#262626",
+    bdk_research: "#525252",
+    blocksci: "#737373",
+    coinswap: "#904D18",
+    general: "#A3A3A3",
+    agents: "#404040",
+    root: "#737373",
+  };
+  const LIGHT_FALLBACK_COLORS = ["#262626", "#525252", "#737373", "#A3A3A3", "#404040", "#904D18"];
 
   const state = {
     graph: null,
     nodesById: new Map(),
+    positionsById: new Map(),
+    positions2dById: new Map(),
+    projectedById: new Map(),
+    edges: [],
     dim: 3,
+    flatMix: 0,
+    drift: true,
+    showBounds: true,
+    yaw: 0.42,
+    pitch: 0.24,
+    zoom: 1.08,
+    panX: 0,
+    panY: 0,
+    targetYaw: 0.42,
+    targetPitch: 0.24,
+    targetZoom: 1.08,
+    targetPanX: 0,
+    targetPanY: 0,
+    dragging: false,
+    dragMoved: false,
+    lastX: 0,
+    lastY: 0,
+    activePointerId: null,
     edgeMode: "both",
     folders: new Set(),
     tag: "",
     showOrphans: true,
     selectedId: null,
+    initialSelectionSet: false,
     hoverId: null,
+    lastFrameAt: 0,
     depth: "all",
     searchIndex: 0,
     theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
@@ -37,7 +62,6 @@
 
   const els = {
     graph: document.getElementById("graph"),
-    labelLayer: document.getElementById("label-layer"),
     tooltip: document.getElementById("hover-tooltip"),
     tooltipDot: document.getElementById("tooltip-dot"),
     tooltipPath: document.getElementById("tooltip-path"),
@@ -67,57 +91,98 @@
     backlinkCount: document.getElementById("backlink-count"),
     toast: document.getElementById("status-toast"),
     refresh: document.getElementById("refresh"),
+    projectionMode: document.getElementById("projection-mode"),
+    cameraYaw: document.getElementById("camera-yaw"),
+    cameraPitch: document.getElementById("camera-pitch"),
+    cameraZoom: document.getElementById("camera-zoom"),
+    cameraFlat: document.getElementById("camera-flat"),
+    cameraFocus: document.getElementById("camera-focus"),
+    driftToggle: document.getElementById("toggle-drift"),
+    boundsToggle: document.getElementById("toggle-bounds"),
   };
 
-  const Graph = new ForceGraph3D(els.graph)
-    .backgroundColor("rgba(0,0,0,0)")
-    .showNavInfo(false)
-    .nodeRelSize(5)
-    .nodeOpacity(0.94)
-    .nodeResolution(16)
-    .linkOpacity(0.7)
-    .linkWidth((link) => (link.kind === "semantic" ? 0.55 : 1.15))
-    .linkColor((link) => linkColor(link))
-    .linkDirectionalParticles((link) => (link.kind === "wikilink" && !link._dim ? 3 : 0))
-    .linkDirectionalParticleWidth(1.7)
-    .linkDirectionalParticleSpeed(0.006)
-    .linkDirectionalParticleColor(() => (state.theme === "dark" ? "#80D5CB" : "#0F766E"))
-    .nodeLabel(() => "")
-    .nodeColor((node) => nodeColor(node))
-    .nodeVal((node) => (node.degree === 0 ? 0.7 : Math.max(1.1, node.degree || 1)))
-    .onNodeHover((node, _prev, event) => {
-      state.hoverId = node ? node.id : null;
-      updateTooltip(node, event);
-      Graph.nodeColor(Graph.nodeColor());
-      Graph.linkColor(Graph.linkColor());
-    })
-    .onNodeClick((node) => {
-      selectNode(node.id, { fly: true, open: true });
-    })
-    .onBackgroundClick(() => {
-      closeReader();
-    });
+  const canvasContext = els.graph.getContext("2d", { alpha: true });
+  let canvasWidth = window.innerWidth;
+  let canvasHeight = window.innerHeight;
+  let canvasDpr = 1;
 
-  Graph.d3Force("charge").strength(-36);
-  Graph.d3Force("link").distance((link) => (link.kind === "semantic" ? 58 : 36));
-  const centerForce = Graph.d3Force("center");
-  if (centerForce && typeof centerForce.strength === "function") {
-    centerForce.strength(0.9);
+  function resizeCanvas() {
+    canvasDpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvasWidth = window.innerWidth;
+    canvasHeight = window.innerHeight;
+    els.graph.width = Math.round(canvasWidth * canvasDpr);
+    els.graph.height = Math.round(canvasHeight * canvasDpr);
+    els.graph.style.width = `${canvasWidth}px`;
+    els.graph.style.height = `${canvasHeight}px`;
+    canvasContext.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
+    if (state.graph?.nodes) layoutGraphNodes2d(state.graph.nodes);
   }
-  Graph.onEngineStop(() => {
-    if (!state.selectedId) Graph.zoomToFit(500, 90);
+
+  resizeCanvas();
+  els.graph.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    state.dragging = true;
+    state.dragMoved = false;
+    state.activePointerId = event.pointerId;
+    state.lastX = event.clientX;
+    state.lastY = event.clientY;
+    els.graph.setPointerCapture(event.pointerId);
+    els.graph.style.cursor = "grabbing";
   });
 
-  makeCanvasTransparent();
-
-  function makeCanvasTransparent() {
-    const renderer = typeof Graph.renderer === "function" ? Graph.renderer() : null;
-    if (renderer && typeof renderer.setClearColor === "function") {
-      renderer.setClearColor(0x000000, 0);
+  els.graph.addEventListener("pointermove", (event) => {
+    if (state.dragging && event.pointerId === state.activePointerId) {
+      const dx = event.clientX - state.lastX;
+      const dy = event.clientY - state.lastY;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) state.dragMoved = true;
+      if (state.dim === 3) {
+        state.targetYaw += dx * 0.006;
+        state.targetPitch = Math.max(-1.2, Math.min(1.2, state.targetPitch + dy * 0.006));
+      } else {
+        state.targetPanX += dx / state.zoom;
+        state.targetPanY += dy / state.zoom;
+      }
+      state.lastX = event.clientX;
+      state.lastY = event.clientY;
+      els.tooltip.hidden = true;
+      return;
     }
-    const canvas = els.graph.querySelector("canvas");
-    if (canvas) canvas.style.background = "transparent";
+
+    const rect = els.graph.getBoundingClientRect();
+    const node = findHitNode(event.clientX - rect.left, event.clientY - rect.top);
+    const nextHoverId = node?.id ?? null;
+    if (nextHoverId !== state.hoverId) {
+      state.hoverId = nextHoverId;
+      updateTooltip(node, event);
+    } else if (node) {
+      updateTooltip(node, event);
+    }
+    els.graph.style.cursor = node ? "pointer" : "crosshair";
+  });
+
+  function finishPointer(event) {
+    if (!state.dragging || event.pointerId !== state.activePointerId) return;
+    const moved = state.dragMoved;
+    state.dragging = false;
+    state.activePointerId = null;
+    els.graph.style.cursor = "crosshair";
+    if (!moved) {
+      const rect = els.graph.getBoundingClientRect();
+      const node = findHitNode(event.clientX - rect.left, event.clientY - rect.top);
+      if (node) selectNode(node.id, { fly: true, open: true });
+      else closeReader();
+    }
   }
+
+  els.graph.addEventListener("pointerup", finishPointer);
+  els.graph.addEventListener("pointercancel", finishPointer);
+  els.graph.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const factor = event.deltaY > 0 ? 0.92 : 1.08;
+    state.targetZoom = Math.max(0.65, Math.min(1.85, state.targetZoom * factor));
+  }, { passive: false });
+  window.addEventListener("resize", resizeCanvas);
+  requestAnimationFrame(renderGraph);
 
   function hashFolder(name) {
     let hash = 0;
@@ -128,8 +193,10 @@
   }
 
   function folderColor(folder) {
-    if (DOMAIN_COLORS[folder]) return DOMAIN_COLORS[folder];
-    return FALLBACK_COLORS[hashFolder(folder) % FALLBACK_COLORS.length];
+    const colors = state.theme === "dark" ? DOMAIN_COLORS : LIGHT_DOMAIN_COLORS;
+    const fallback = state.theme === "dark" ? FALLBACK_COLORS : LIGHT_FALLBACK_COLORS;
+    if (colors[folder]) return colors[folder];
+    return fallback[hashFolder(folder) % fallback.length];
   }
 
   function neighborhood(rootId, depth) {
@@ -190,27 +257,468 @@
     return null;
   }
 
-  function nodeColor(node) {
-    const base = folderColor(node.folder);
-    const focus = highlightSet();
-    if (focus && !focus.has(node.id)) {
-      return state.theme === "dark" ? "rgba(90, 100, 104, 0.22)" : "rgba(110, 121, 119, 0.22)";
+  function linkColor(link, focus) {
+    const related = !focus || (focus.has(link.source) && focus.has(link.target));
+    if (link.kind === "semantic") {
+      const alpha = related ? 0.23 + Math.max(0, (link.score || 0) - 0.7) * 0.65 : 0.045;
+      return state.theme === "dark" ? `rgba(243,168,113,${alpha})` : `rgba(144,77,24,${alpha})`;
     }
-    if (node.degree === 0) return `${base}99`;
-    return base;
+    return state.theme === "dark"
+      ? `rgba(242,242,242,${related ? (focus ? 0.78 : 0.28) : 0.045})`
+      : `rgba(38,38,38,${related ? (focus ? 0.68 : 0.24) : 0.045})`;
   }
 
-  function linkColor(link) {
-    const source = link.source.id || link.source;
-    const target = link.target.id || link.target;
-    const focus = highlightSet();
-    const dim = focus && !(focus.has(source) && focus.has(target));
-    link._dim = Boolean(dim);
-    if (dim) return state.theme === "dark" ? "rgba(80, 90, 94, 0.1)" : "rgba(110, 121, 119, 0.12)";
-    if (link.kind === "semantic") {
-      return state.theme === "dark" ? "rgba(255, 183, 125, 0.38)" : "rgba(217, 119, 7, 0.38)";
+  function layoutGraphNodes(nodes) {
+    state.positionsById.clear();
+    const groups = new Map();
+    for (const node of nodes) {
+      if (!groups.has(node.folder)) groups.set(node.folder, []);
+      groups.get(node.folder).push(node);
     }
-    return state.theme === "dark" ? "rgba(128, 213, 203, 0.78)" : "rgba(15, 118, 110, 0.72)";
+
+    const folders = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+    const orbitRadius = Math.min(185, Math.max(125, Math.min(canvasWidth, canvasHeight) * 0.31));
+    folders.forEach((folder, folderIndex) => {
+      const members = groups.get(folder).slice().sort((a, b) => a.title.localeCompare(b.title));
+      const angle = -Math.PI / 2 + folderIndex * Math.PI * 2 / Math.max(1, folders.length);
+      const center = {
+        x: Math.cos(angle) * orbitRadius,
+        y: Math.sin(angle) * orbitRadius * 0.76,
+        z: Math.sin(angle * 2) * 46,
+      };
+      members.forEach((node, index) => {
+        const localAngle = index * 2.399963229728653 + folderIndex * 0.73;
+        const localRadius = members.length < 2 ? 0 : 18 + 15 * Math.sqrt(index);
+        state.positionsById.set(node.id, {
+          x: center.x + Math.cos(localAngle) * localRadius,
+          y: center.y + Math.sin(localAngle) * localRadius * 0.75,
+          z: center.z + Math.cos(localAngle * 1.7) * Math.min(24, localRadius * 0.48),
+        });
+      });
+    });
+
+    const springs = [
+      ...state.graph.wikilink_edges.map((edge) => ({ ...edge, rest: 62 })),
+      ...state.graph.semantic_edges.map((edge) => ({ ...edge, rest: 94 })),
+    ];
+    const velocities = new Map(nodes.map((node) => [node.id, { x: 0, y: 0, z: 0 }]));
+    const iterations = nodes.length > 300 ? 28 : nodes.length > 100 ? 44 : 72;
+    for (let iteration = 0; iteration < iterations; iteration += 1) {
+      const forces = new Map(nodes.map((node) => [node.id, { x: 0, y: 0, z: 0 }]));
+      for (let i = 0; i < nodes.length; i += 1) {
+        const left = nodes[i];
+        const a = state.positionsById.get(left.id);
+        const fa = forces.get(left.id);
+        for (let j = i + 1; j < nodes.length; j += 1) {
+          const right = nodes[j];
+          const b = state.positionsById.get(right.id);
+          let dx = a.x - b.x;
+          let dy = a.y - b.y;
+          let dz = a.z - b.z;
+          let distance = Math.hypot(dx, dy, dz);
+          if (distance < 0.01) {
+            dx = (i + 1) * 0.13;
+            dy = (j + 1) * 0.09;
+            dz = (i + j + 1) * 0.07;
+            distance = Math.hypot(dx, dy, dz);
+          }
+          const minimum = left.folder === right.folder ? 42 : 31;
+          if (distance < minimum) {
+            const magnitude = (minimum - distance) * 0.024 / distance;
+            const fx = dx * magnitude;
+            const fy = dy * magnitude;
+            const fz = dz * magnitude;
+            fa.x += fx; fa.y += fy; fa.z += fz;
+            const fb = forces.get(right.id);
+            fb.x -= fx; fb.y -= fy; fb.z -= fz;
+          }
+        }
+      }
+
+      for (const spring of springs) {
+        const a = state.positionsById.get(spring.source);
+        const b = state.positionsById.get(spring.target);
+        if (!a || !b) continue;
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let dz = b.z - a.z;
+        const distance = Math.hypot(dx, dy, dz) || 0.01;
+        const magnitude = (distance - spring.rest) * 0.006 / distance;
+        dx *= magnitude; dy *= magnitude; dz *= magnitude;
+        const fa = forces.get(spring.source);
+        const fb = forces.get(spring.target);
+        fa.x += dx; fa.y += dy; fa.z += dz;
+        fb.x -= dx; fb.y -= dy; fb.z -= dz;
+      }
+
+      for (const node of nodes) {
+        const position = state.positionsById.get(node.id);
+        const velocity = velocities.get(node.id);
+        const force = forces.get(node.id);
+        velocity.x = (velocity.x + force.x - position.x * 0.00055) * 0.72;
+        velocity.y = (velocity.y + force.y - position.y * 0.00055) * 0.72;
+        velocity.z = (velocity.z + force.z - position.z * 0.0008) * 0.72;
+        const speed = Math.hypot(velocity.x, velocity.y, velocity.z);
+        if (speed > 4) {
+          velocity.x *= 4 / speed;
+          velocity.y *= 4 / speed;
+          velocity.z *= 4 / speed;
+        }
+        position.x += velocity.x;
+        position.y += velocity.y;
+        position.z += velocity.z;
+      }
+    }
+    for (const position of state.positionsById.values()) {
+      position.x *= 1.8;
+      position.y *= 1.8;
+      position.z *= 1.8;
+    }
+
+    layoutGraphNodes2d(nodes);
+  }
+
+  function layoutGraphNodes2d(nodes) {
+    state.positions2dById.clear();
+    const groups = new Map();
+    for (const node of nodes) {
+      if (!groups.has(node.folder)) groups.set(node.folder, []);
+      groups.get(node.folder).push(node);
+    }
+
+    const folders = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+    const columns = Math.ceil(Math.sqrt(folders.length));
+    const rows = Math.ceil(folders.length / columns);
+    const layoutScale = Math.min(1, Math.max(0.52, Math.min(canvasWidth / 760, canvasHeight / 620)));
+    const columnSpacing = 185 * layoutScale;
+    const rowSpacing = 150 * layoutScale;
+    const centers = new Map();
+
+    folders.forEach((folder, index) => {
+      const column = index % columns;
+      const row = Math.floor(index / columns);
+      centers.set(folder, {
+        x: (column - (columns - 1) / 2) * columnSpacing,
+        y: (row - (rows - 1) / 2) * rowSpacing,
+      });
+      const members = groups.get(folder).slice().sort((a, b) => a.title.localeCompare(b.title));
+      members.forEach((node, memberIndex) => {
+        const angle = memberIndex * 2.399963229728653 + index * 0.73;
+        const radius = members.length < 2 ? 0 : (24 + 20 * Math.sqrt(memberIndex)) * layoutScale;
+        const center = centers.get(folder);
+        state.positions2dById.set(node.id, {
+          x: center.x + Math.cos(angle) * radius,
+          y: center.y + Math.sin(angle) * radius,
+        });
+      });
+    });
+
+    const springs = [
+      ...state.graph.wikilink_edges.map((edge) => ({ ...edge, rest: 92, strength: 0.006 })),
+      ...state.graph.semantic_edges.map((edge) => ({ ...edge, rest: 135, strength: 0.0035 })),
+    ];
+    const velocities = new Map(nodes.map((node) => [node.id, { x: 0, y: 0 }]));
+    const iterations = nodes.length > 300 ? 28 : nodes.length > 100 ? 42 : 64;
+
+    for (let iteration = 0; iteration < iterations; iteration += 1) {
+      const forces = new Map(nodes.map((node) => [node.id, { x: 0, y: 0 }]));
+      for (let i = 0; i < nodes.length; i += 1) {
+        const left = nodes[i];
+        const a = state.positions2dById.get(left.id);
+        for (let j = i + 1; j < nodes.length; j += 1) {
+          const right = nodes[j];
+          const b = state.positions2dById.get(right.id);
+          let dx = a.x - b.x;
+          let dy = a.y - b.y;
+          let distance = Math.hypot(dx, dy);
+          if (distance < 0.01) {
+            dx = (i + 1) * 0.13;
+            dy = (j + 1) * 0.09;
+            distance = Math.hypot(dx, dy);
+          }
+          const minimum = left.folder === right.folder ? 64 : 48;
+          if (distance < minimum) {
+            const magnitude = (minimum - distance) * 0.035 / distance;
+            const fx = dx * magnitude;
+            const fy = dy * magnitude;
+            forces.get(left.id).x += fx;
+            forces.get(left.id).y += fy;
+            forces.get(right.id).x -= fx;
+            forces.get(right.id).y -= fy;
+          }
+        }
+      }
+
+      for (const spring of springs) {
+        const a = state.positions2dById.get(spring.source);
+        const b = state.positions2dById.get(spring.target);
+        if (!a || !b) continue;
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        const distance = Math.hypot(dx, dy) || 0.01;
+        const magnitude = (distance - spring.rest) * spring.strength / distance;
+        dx *= magnitude;
+        dy *= magnitude;
+        forces.get(spring.source).x += dx;
+        forces.get(spring.source).y += dy;
+        forces.get(spring.target).x -= dx;
+        forces.get(spring.target).y -= dy;
+      }
+
+      for (const node of nodes) {
+        const position = state.positions2dById.get(node.id);
+        const center = centers.get(node.folder);
+        const velocity = velocities.get(node.id);
+        const force = forces.get(node.id);
+        velocity.x = (velocity.x + force.x + (center.x - position.x) * 0.0018) * 0.68;
+        velocity.y = (velocity.y + force.y + (center.y - position.y) * 0.0018) * 0.68;
+        const speed = Math.hypot(velocity.x, velocity.y);
+        if (speed > 5) {
+          velocity.x *= 5 / speed;
+          velocity.y *= 5 / speed;
+        }
+        position.x += velocity.x;
+        position.y += velocity.y;
+      }
+    }
+
+    for (const position of state.positions2dById.values()) {
+      position.x *= 1.2;
+      position.y *= 1.2;
+    }
+  }
+
+  function rotatePosition(position) {
+    const depthMix = 1 - state.flatMix;
+    const z = position.z * depthMix;
+    const yaw = state.yaw * depthMix;
+    const pitch = state.pitch * depthMix;
+    const x1 = position.x * Math.cos(yaw) - z * Math.sin(yaw);
+    const z1 = position.x * Math.sin(yaw) + z * Math.cos(yaw);
+    return {
+      x: x1,
+      y: position.y * Math.cos(pitch) - z1 * Math.sin(pitch),
+      depth: position.y * Math.sin(pitch) + z1 * Math.cos(pitch),
+    };
+  }
+
+  function projectPoint(x, y, z, flatPosition = { x, y }) {
+    const rotated = rotatePosition({ x, y, z });
+    const fov = 520;
+    const perspective = fov / (fov + rotated.depth);
+    const scale3d = perspective * state.zoom;
+    const x3d = rotated.x * scale3d;
+    const y3d = rotated.y * scale3d;
+    const x2d = flatPosition.x * state.zoom;
+    const y2d = flatPosition.y * state.zoom;
+    const xProjected = x3d + (x2d - x3d) * state.flatMix;
+    const yProjected = y3d + (y2d - y3d) * state.flatMix;
+    const centerX = canvasWidth * 0.48 + (els.reader.hidden ? 0 : -55);
+    return {
+      x: centerX + xProjected + state.panX,
+      y: canvasHeight / 2 + yProjected + state.panY,
+      depth: rotated.depth * (1 - state.flatMix),
+      scale: scale3d + (state.zoom - scale3d) * state.flatMix,
+    };
+  }
+
+  function projectNode(node, time) {
+    const position = state.positionsById.get(node.id);
+    const flatPosition = state.positions2dById.get(node.id);
+    if (!position || !flatPosition) return null;
+    const drift = state.drift && state.dim === 3 ? Math.sin(time * 0.001 + hashFolder(node.id)) * 2.5 : 0;
+    return projectPoint(position.x, position.y + drift, position.z, flatPosition);
+  }
+
+  const BOUNDS_VERTICES = [
+    [-170, -150, -150], [170, -150, -150], [170, 150, -150], [-170, 150, -150],
+    [-170, -150, 150], [170, -150, 150], [170, 150, 150], [-170, 150, 150],
+  ];
+  const BOUNDS_EDGES = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+
+  function drawRadar() {
+    const centerX = canvasWidth * 0.48 + (els.reader.hidden ? 0 : -55);
+    const centerY = canvasHeight / 2;
+    canvasContext.save();
+    canvasContext.strokeStyle = state.theme === "dark" ? "rgba(242,242,242,0.05)" : "rgba(38,38,38,0.06)";
+    canvasContext.lineWidth = 1;
+    [120, 220].forEach((radius, index) => {
+      canvasContext.beginPath();
+      canvasContext.setLineDash(index ? [3, 5] : []);
+      canvasContext.arc(centerX, centerY, radius, 0, Math.PI * 2);
+      canvasContext.stroke();
+    });
+    canvasContext.setLineDash([]);
+    canvasContext.strokeStyle = state.theme === "dark" ? "rgba(242,242,242,0.035)" : "rgba(38,38,38,0.04)";
+    canvasContext.beginPath();
+    canvasContext.moveTo(centerX - 330, centerY);
+    canvasContext.lineTo(centerX + 330, centerY);
+    canvasContext.moveTo(centerX, centerY - 330);
+    canvasContext.lineTo(centerX, centerY + 330);
+    canvasContext.stroke();
+    canvasContext.restore();
+  }
+
+  function drawBounds() {
+    if (!state.showBounds) return;
+    const corners = BOUNDS_VERTICES.map(([x, y, z]) => projectPoint(x, y, z));
+    canvasContext.save();
+    canvasContext.strokeStyle = state.theme === "dark" ? "rgba(242,242,242,0.10)" : "rgba(38,38,38,0.12)";
+    canvasContext.lineWidth = 1;
+    canvasContext.setLineDash([3, 5]);
+    for (const [start, end] of BOUNDS_EDGES) {
+      canvasContext.beginPath();
+      canvasContext.moveTo(corners[start].x, corners[start].y);
+      canvasContext.lineTo(corners[end].x, corners[end].y);
+      canvasContext.stroke();
+    }
+    canvasContext.restore();
+
+    const origin = projectPoint(0, 0, 0);
+    const axes = [
+      { point: projectPoint(90, 0, 0), label: "X", color: state.theme === "dark" ? "rgba(242,242,242,0.45)" : "rgba(38,38,38,0.45)" },
+      { point: projectPoint(0, -90, 0), label: "Y", color: state.theme === "dark" ? "rgba(242,242,242,0.45)" : "rgba(38,38,38,0.45)" },
+      { point: projectPoint(0, 0, 90), label: "Z", color: state.theme === "dark" ? "rgba(243,168,113,0.75)" : "rgba(144,77,24,0.72)" },
+    ];
+    canvasContext.save();
+    canvasContext.font = "600 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+    for (const axis of axes) {
+      canvasContext.strokeStyle = axis.color;
+      canvasContext.fillStyle = axis.color;
+      canvasContext.beginPath();
+      canvasContext.moveTo(origin.x, origin.y);
+      canvasContext.lineTo(axis.point.x, axis.point.y);
+      canvasContext.stroke();
+      canvasContext.fillText(axis.label, axis.point.x + 4, axis.point.y + 3);
+    }
+    canvasContext.restore();
+  }
+
+  function drawGraph(time) {
+    if (!state.graph) return;
+    canvasContext.clearRect(0, 0, canvasWidth, canvasHeight);
+    drawRadar();
+    drawBounds();
+
+    const nodes = visibleNodes();
+    const focusId = state.hoverId || state.selectedId;
+    const focus = focusId ? neighborhood(focusId, 1) : null;
+    const projected = nodes.map((node) => ({ node, point: projectNode(node, time) })).filter((item) => item.point);
+    projected.sort((a, b) => b.point.depth - a.point.depth);
+    state.projectedById = new Map(projected.map(({ node, point }) => [node.id, point]));
+    els.graph.setAttribute("aria-label", `Knowledge graph: ${projected.length} notes rendered in ${state.dim === 2 ? "2D" : "3D"}`);
+
+    for (const edge of state.edges) {
+      const source = state.projectedById.get(edge.source);
+      const target = state.projectedById.get(edge.target);
+      if (!source || !target) continue;
+      const highlighted = focus && (edge.source === focusId || edge.target === focusId);
+      canvasContext.save();
+      canvasContext.beginPath();
+      canvasContext.setLineDash(edge.kind === "semantic" ? [4, 4] : []);
+      canvasContext.moveTo(source.x, source.y);
+      canvasContext.lineTo(target.x, target.y);
+      canvasContext.strokeStyle = linkColor(edge, focus);
+      canvasContext.lineWidth = highlighted ? 1.6 : 1;
+      canvasContext.stroke();
+      canvasContext.restore();
+    }
+
+    for (const { node, point } of projected) {
+      const selected = node.id === state.selectedId;
+      const hovered = node.id === state.hoverId;
+      const neighbor = focus ? focus.has(node.id) : true;
+      const depthAlpha = Math.max(0.32, Math.min(1, 0.78 - point.depth / 420));
+      const radius = (selected ? 7.5 : hovered ? 6.5 : 5) * Math.max(0.7, Math.min(1.35, point.scale));
+      canvasContext.save();
+      canvasContext.globalAlpha = selected ? 1 : depthAlpha * (neighbor ? 1 : 0.5);
+
+      if (node.locked) {
+        canvasContext.beginPath();
+        canvasContext.arc(point.x, point.y, radius + 4, 0, Math.PI * 2);
+        canvasContext.strokeStyle = state.theme === "dark" ? "#F3A871" : "#904D18";
+        canvasContext.lineWidth = 1.3;
+        canvasContext.stroke();
+      }
+      if (selected) {
+        const size = radius + 7.5;
+        canvasContext.strokeStyle = state.theme === "dark" ? "#F2F2F2" : "#171717";
+        canvasContext.lineWidth = 1.2;
+        canvasContext.strokeRect(point.x - size, point.y - size, size * 2, size * 2);
+      }
+
+      canvasContext.beginPath();
+      canvasContext.arc(point.x, point.y, radius, 0, Math.PI * 2);
+      canvasContext.fillStyle = node.degree === 0
+        ? (state.theme === "dark" ? "#080808" : "#F7F7F5")
+        : folderColor(node.folder);
+      canvasContext.fill();
+      canvasContext.strokeStyle = state.theme === "dark" ? "#080808" : "#F7F7F5";
+      canvasContext.lineWidth = 1.2;
+      if (node.degree === 0) canvasContext.setLineDash([2, 2]);
+      canvasContext.stroke();
+      canvasContext.setLineDash([]);
+
+      if (selected || hovered || (neighbor && point.scale > 1.05)) {
+        canvasContext.font = `${selected || hovered ? "600" : "500"} 10px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        canvasContext.fillStyle = state.theme === "dark" ? "#F2F2F2" : "#171717";
+        canvasContext.textAlign = "center";
+        canvasContext.fillText(node.title, point.x, point.y + radius + 14, 210);
+      }
+      canvasContext.restore();
+    }
+  }
+
+  function renderGraph(time) {
+    const elapsed = state.lastFrameAt ? Math.min(40, time - state.lastFrameAt) : 16.67;
+    state.lastFrameAt = time;
+    const ease = 0.11;
+    state.yaw += (state.targetYaw - state.yaw) * ease;
+    state.pitch += (state.targetPitch - state.pitch) * ease;
+    state.zoom += (state.targetZoom - state.zoom) * ease;
+    state.panX += (state.targetPanX - state.panX) * ease;
+    state.panY += (state.targetPanY - state.panY) * ease;
+    const targetFlat = state.dim === 2 ? 1 : 0;
+    state.flatMix += (targetFlat - state.flatMix) * 0.12;
+    if (state.drift && !state.dragging && state.dim === 3) state.targetYaw += elapsed * 0.00008;
+    if (els.projectionMode) els.projectionMode.textContent = state.flatMix > 0.5 ? "ORTHO_2D_FLATTENED" : "PERSPECTIVE_3D";
+    els.cameraYaw.textContent = state.yaw.toFixed(2);
+    els.cameraPitch.textContent = state.pitch.toFixed(2);
+    els.cameraZoom.textContent = state.zoom.toFixed(2);
+    els.cameraFlat.textContent = state.flatMix.toFixed(2);
+    const focusedNode = state.graph?.nodes.find((node) => node.id === state.selectedId);
+    els.cameraFocus.textContent = `FOCUS: ${focusedNode?.path.replace(/\\.md$/i, "") || "—"}`;
+    drawGraph(time);
+    requestAnimationFrame(renderGraph);
+  }
+
+  function findHitNode(clientX, clientY) {
+    let best = null;
+    let bestDistance = 16;
+    for (const node of visibleNodes()) {
+      const point = state.projectedById.get(node.id);
+      if (!point) continue;
+      const distance = Math.hypot(clientX - point.x, clientY - point.y);
+      if (distance < bestDistance) {
+        best = node;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  function resetCamera() {
+    state.targetYaw = 0.42;
+    state.targetPitch = 0.28;
+    state.targetZoom = 1;
+    state.targetPanX = 0;
+    state.targetPanY = 0;
+    state.dim = 3;
+    document.querySelectorAll("[data-dim]").forEach((button) => {
+      const active = Number(button.getAttribute("data-dim")) === 3;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
   }
 
   function passesHudFilters(node) {
@@ -232,39 +740,38 @@
     });
   }
 
-  function visibleEdges() {
-    const allowed = new Set(visibleNodes().map((node) => node.id));
-    return catalogEdges().filter((edge) => allowed.has(edge.source) && allowed.has(edge.target));
-  }
-
   function applyGraphData() {
-    const previous = new Map((Graph.graphData().nodes || []).map((node) => [node.id, node]));
-    const nodes = visibleNodes().map((node) => {
-      const existing = previous.get(node.id);
-      return existing ? Object.assign(existing, node) : { ...node };
-    });
-    const links = visibleEdges().map((edge) => ({
-      source: edge.source,
-      target: edge.target,
-      kind: edge.kind,
-      score: edge.score,
-      alias: edge.alias,
-    }));
-    Graph.graphData({ nodes, links });
-    state.nodesById = new Map(Graph.graphData().nodes.map((node) => [node.id, node]));
+    const nodes = visibleNodes();
+    const visibleIds = new Set(nodes.map((node) => node.id));
+    state.nodesById = new Map(nodes.map((node) => [node.id, node]));
+    state.edges = catalogEdges().filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target));
+    if (!state.graph) return;
+    for (const id of state.positionsById.keys()) {
+      if (!state.graph.nodes.some((node) => node.id === id)) state.positionsById.delete(id);
+    }
+    if (state.hoverId && !visibleIds.has(state.hoverId)) {
+      state.hoverId = null;
+      updateTooltip(null);
+    }
   }
 
   function flyTo(nodeId) {
-    const node = state.nodesById.get(nodeId);
-    if (!node) return;
-    const distance = 90;
-    const hyp = Math.hypot(node.x || 0, node.y || 0, node.z || 0) || 1;
-    const distRatio = 1 + distance / hyp;
-    const next =
-      node.x || node.y || node.z
-        ? { x: node.x * distRatio, y: node.y * distRatio, z: (node.z || 0) * distRatio }
-        : { x: 0, y: 0, z: distance };
-    Graph.cameraPosition(next, node, 550);
+    const node = state.nodesById.get(nodeId) || state.graph?.nodes.find((item) => item.id === nodeId);
+    const position = state.positionsById.get(nodeId);
+    const flatPosition = state.positions2dById.get(nodeId);
+    if (!node || !position || !flatPosition) return;
+
+    state.selectedId = nodeId;
+    if (state.dim === 2) {
+      state.targetYaw = 0;
+      state.targetPitch = 0;
+      state.targetPanX = -flatPosition.x;
+      state.targetPanY = -flatPosition.y;
+    } else {
+      state.targetYaw = Math.atan2(-position.x, Math.max(40, Math.abs(position.z))) * 0.55;
+      state.targetPitch = Math.max(-0.9, Math.min(0.9, -position.y / 280));
+    }
+    state.targetZoom = 1.28;
   }
 
   async function fetchJson(url) {
@@ -279,6 +786,10 @@
   async function loadGraph() {
     const payload = await fetchJson("/api/graph");
     state.graph = payload;
+    const openInitialNote = !state.initialSelectionSet && payload.nodes.length > 0;
+    state.initialSelectionSet = true;
+    if (state.positionsById.size !== payload.nodes.length) layoutGraphNodes(payload.nodes);
+    if (openInitialNote) state.selectedId = payload.nodes[0].id;
     if (!state.folders.size) {
       payload.folders.forEach((folder) => state.folders.add(folder));
     } else {
@@ -287,8 +798,8 @@
     }
     renderHud();
     applyGraphData();
-    makeCanvasTransparent();
-    window.setTimeout(() => Graph.zoomToFit(600, 90), 900);
+    if (openInitialNote) openNote(state.selectedId).catch((error) => toast(error.message));
+    resetCamera();
   }
 
   function folderCounts() {
@@ -302,7 +813,7 @@
   function renderHud() {
     const { folders, tags, stats } = state.graph;
     const counts = folderCounts();
-    els.folderCount.textContent = `${folders.length} folders`;
+    els.folderCount.textContent = `[${folders.length}]`;
     els.domainList.innerHTML = "";
     folders.forEach((folder) => {
       const button = document.createElement("button");
@@ -694,44 +1205,6 @@
     els.tooltip.style.top = `${Math.min(y, window.innerHeight - 110)}px`;
   }
 
-  function labeledIds() {
-    const ids = new Set();
-    if (state.selectedId) ids.add(state.selectedId);
-    if (state.hoverId) {
-      ids.add(state.hoverId);
-      const hood = neighborhood(state.hoverId, 1);
-      if (hood) hood.forEach((id) => ids.add(id));
-    } else if (state.selectedId) {
-      const hood = neighborhood(state.selectedId, 1);
-      if (hood) hood.forEach((id) => ids.add(id));
-    }
-    return ids;
-  }
-
-  function syncOverlays() {
-    const nodes = Graph.graphData().nodes || [];
-    const labels = labeledIds();
-    const html = [];
-    for (const node of nodes) {
-      if (node.x == null) continue;
-      const coords = Graph.graph2ScreenCoords(node.x, node.y, node.z || 0);
-      if (!coords) continue;
-      if (node.locked) {
-        html.push(`<span class="node-halo" style="left:${coords.x}px;top:${coords.y}px"></span>`);
-      }
-      if (node.degree === 0) {
-        html.push(`<span class="node-orphan" style="left:${coords.x}px;top:${coords.y}px"></span>`);
-      }
-      if (labels.has(node.id)) {
-        html.push(
-          `<span class="node-label" style="left:${coords.x}px;top:${coords.y}px">${escapeHtml(node.title)}</span>`
-        );
-      }
-    }
-    els.labelLayer.innerHTML = html.join("");
-    requestAnimationFrame(syncOverlays);
-  }
-
   function applyTheme(theme) {
     state.theme = theme;
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -740,10 +1213,7 @@
     } catch (err) {
       /* ignore quota / private mode */
     }
-    Graph.linkColor(Graph.linkColor());
-    Graph.nodeColor(Graph.nodeColor());
-    Graph.linkDirectionalParticleColor(() => (theme === "dark" ? "#80D5CB" : "#0F766E"));
-    makeCanvasTransparent();
+    drawGraph(performance.now());
   }
 
   function resetAtlas() {
@@ -759,14 +1229,14 @@
       renderHud();
     }
     closeReader();
-    Graph.zoomToFit(700, 90);
+    resetCamera();
   }
 
   document.getElementById("search-open").addEventListener("click", openSearch);
   document.getElementById("search-esc").addEventListener("click", closeSearch);
   document.getElementById("reader-close").addEventListener("click", closeReader);
   document.getElementById("rail-reset").addEventListener("click", resetAtlas);
-  document.getElementById("reset-camera").addEventListener("click", () => Graph.zoomToFit(700, 90));
+  document.getElementById("reset-camera").addEventListener("click", resetCamera);
   document.getElementById("theme-toggle").addEventListener("click", () => {
     applyTheme(state.theme === "dark" ? "light" : "dark");
   });
@@ -785,9 +1255,12 @@
       document.querySelectorAll("[data-dim]").forEach((item) => item.classList.remove("active"));
       button.classList.add("active");
       state.dim = Number(button.getAttribute("data-dim"));
-      Graph.numDimensions(state.dim);
-      Graph.d3ReheatSimulation();
-      window.setTimeout(() => Graph.zoomToFit(700, 90), 900);
+      state.targetPanX = 0;
+      state.targetPanY = 0;
+      button.setAttribute("aria-pressed", "true");
+      document.querySelectorAll("[data-dim]").forEach((item) => {
+        if (item !== button) item.setAttribute("aria-pressed", "false");
+      });
     });
   });
   document.querySelectorAll("[data-edges]").forEach((button) => {
@@ -813,6 +1286,7 @@
   els.searchInput.addEventListener("keydown", (event) => {
     const buttons = [...els.searchResults.querySelectorAll("button")];
     if (event.key === "Escape") {
+      event.stopPropagation();
       closeSearch();
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -846,12 +1320,18 @@
       els.tooltip.style.top = `${Math.min(event.clientY + 16, window.innerHeight - 110)}px`;
     }
   });
-  window.addEventListener("resize", () => {
-    Graph.width(window.innerWidth);
-    Graph.height(window.innerHeight);
+  els.driftToggle.addEventListener("click", () => {
+    state.drift = !state.drift;
+    els.driftToggle.textContent = state.drift ? "[DRIFT: ON]" : "[DRIFT: OFF]";
+    els.driftToggle.classList.toggle("active", state.drift);
+    els.driftToggle.setAttribute("aria-pressed", String(state.drift));
+  });
+  els.boundsToggle.addEventListener("click", () => {
+    state.showBounds = !state.showBounds;
+    els.boundsToggle.classList.toggle("active", state.showBounds);
+    els.boundsToggle.setAttribute("aria-pressed", String(state.showBounds));
   });
 
   applyTheme(state.theme);
-  requestAnimationFrame(syncOverlays);
   loadGraph().catch((error) => toast(error.message));
 })();

@@ -1,6 +1,6 @@
 # memory-graph
 
-Read-only 3D knowledge graph explorer for Markdown vaults that use `[[wikilinks]]` and YAML frontmatter (Basic Memory, Obsidian, and similar). The backend is Python 3 standard library only. The UI is a local WebGL constellation with no CDN and no Node.js runtime.
+Read-only 3D knowledge graph explorer for Markdown vaults that use `[[wikilinks]]` and YAML frontmatter (Basic Memory, Obsidian, and similar). The backend is Python 3 standard library only. The frontend draws directly on a local Canvas 2D context: a folder-clustered 3D spring layout is perspective-projected through yaw, pitch, FOV, and depth sorting, while 2D morphs every note to a separately relaxed, non-overlapping folder-cluster layout. There is no WebGL engine, CDN, or Node.js runtime.
 
 ## Local usage
 
@@ -28,10 +28,11 @@ The process never writes inside the knowledge directory. Hidden folders such as 
 
 ### UI
 
-- Orbit, zoom, and pan the 3D constellation; switch to 2D at any time
+- Orbit, zoom, and pan the 3D constellation; smoothly morph to a separate 2D layout that keeps every note visible
+- Optional slow camera drift and a wireframe bounds box/axis triad, with live projection mode
 - Cartographic Paper (light) and Observatory Dark themes, saved in `localStorage`
 - Domain colors follow the top-level folder; locked notes carry an amber halo
-- Wikilink edges show directional particles; semantic edges are amber and translucent
+- Wikilink edges are solid; TF-IDF similarity edges are dashed amber, with focused-link highlighting
 - Search with `Cmd+K` or `/`
 - Filter by domain, tag, orphans, and 1-hop / 2-hop neighborhood
 - Open a note in the reader drawer; click a `[[wikilink]]` chip to fly the camera to that note
@@ -46,7 +47,7 @@ nix flake check
 
 Supported systems: `x86_64-linux`, `aarch64-linux`, `x86_64-darwin`, `aarch64-darwin`.
 
-The flake exposes `packages.<system>.default` and `packages.<system>.memory-graph`.
+The flake exposes `packages.<system>.default` and `packages.<system>.memory-graph`. Its runtime contains only the Python backend and the active Canvas UI assets; legacy 3D-renderer bundles under `web/vendor/` are not packaged or loaded.
 
 ## NixOS module
 

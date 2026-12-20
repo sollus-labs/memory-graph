@@ -298,7 +298,20 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("text/html", content_type)
         self.assertIn("memory-graph", body.lower())
-        self.assertIn("vendor/3d-force-graph.min.js", body)
+        self.assertIn('<canvas id="graph"', body)
+        self.assertIn('id="projection-mode"', body)
+        self.assertNotIn("3d-force-graph.min.js", body)
+
+        status, script, content_type = self._get("/app.js")
+        self.assertEqual(status, 200)
+        self.assertIn("javascript", content_type)
+        self.assertIn('getContext("2d"', script)
+        self.assertIn("function projectPoint", script)
+        self.assertIn("function drawBounds", script)
+        self.assertIn("function renderGraph", script)
+        self.assertIn("positions2dById", script)
+        self.assertIn("layoutGraphNodes2d", script)
+        self.assertNotIn("ForceGraph3D", script)
 
     def test_knowledge_dir_is_never_written(self) -> None:
         before = {
