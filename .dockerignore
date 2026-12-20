@@ -1,0 +1,14 @@
+.git
+.github
+.DS_Store
+__pycache__
+*.py[cod]
+.pytest_cache
+.direnv
+nix
+flake.nix
+flake.lock
+result
+result-*
+tests
+tests-js

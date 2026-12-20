@@ -10,6 +10,7 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 from memory_graph.cache import VaultCache
+from memory_graph.metrics import PROMETHEUS_CONTENT_TYPE, MetricsRegistry
 from memory_graph.paths import UnsafePathError, resolve_note_path
 from memory_graph.webdir import default_web_dir
 
@@ -22,6 +23,7 @@ class MemoryGraphHandler(BaseHTTPRequestHandler):
     cache: VaultCache
     knowledge_dir: Path
     web_dir: Path
+    metrics: MetricsRegistry
 
     server_version = "memory-graph/0.1"
     sys_version = ""
@@ -30,9 +32,20 @@ class MemoryGraphHandler(BaseHTTPRequestHandler):
         # Keep the default access log, but route it through the base implementation.
         super().log_message(format, *args)
 
+    def send_response(self, code: int, message: str | None = None) -> None:
+        route = getattr(self, "_metrics_route", None)
+        if route is not None:
+            self.metrics.record_request(route, code)
+            self._metrics_route = None
+        super().send_response(code, message)
+
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         route = unquote(parsed.path)
+        self._metrics_route = route
+        if route == "/metrics":
+            self._handle_metrics()
+            return
         if route == "/api/health":
             self._handle_health()
             return
@@ -53,6 +66,16 @@ class MemoryGraphHandler(BaseHTTPRequestHandler):
     def _handle_health(self) -> None:
         index = self.cache.get_index()
         self._send_json(200, {"ok": True, "nodes": index["stats"]["node_count"]})
+
+    def _handle_metrics(self) -> None:
+        index = self.cache.get_index()
+        data = self.metrics.render(index).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", PROMETHEUS_CONTENT_TYPE)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
 
     def _handle_graph(self) -> None:
         index = self.cache.get_index()
@@ -132,6 +155,7 @@ def create_server(
     port: int,
     knowledge_dir: Path,
     web_dir: Path | None = None,
+    git_sha: str | None = None,
 ) -> ThreadingHTTPServer:
     knowledge_dir = Path(knowledge_dir).expanduser().resolve()
     if not knowledge_dir.is_dir():
@@ -144,6 +168,7 @@ def create_server(
     BoundHandler.cache = VaultCache(knowledge_dir)
     BoundHandler.knowledge_dir = knowledge_dir
     BoundHandler.web_dir = resolved_web
+    BoundHandler.metrics = MetricsRegistry(git_sha=git_sha)
     server = ThreadingHTTPServer((host, port), BoundHandler)
     server.daemon_threads = True
     return server
