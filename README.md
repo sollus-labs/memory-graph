@@ -28,14 +28,18 @@ The process never writes inside the knowledge directory. Hidden folders such as 
 
 ### UI
 
-- Orbit, zoom, and pan the 3D constellation; smoothly morph to a separate 2D layout that keeps every note visible
-- Optional slow camera drift and a wireframe bounds box/axis triad, with live projection mode
+- Pan the graph by dragging its background; drag a node to pull its connections, then release it back into the force layout. Hold Shift while dragging the background to orbit in 3D
+- Zoom from 0.2× to 6× around the pointer, or use the zoom buttons and `+`/`−` keys; `0` resets the camera
+- Open `[GRAPH]` to tune Obsidian-inspired center, repel, link-strength, and link-distance forces, plus node size, link thickness, and zoom sensitivity; settings persist in the browser
+- Folder landing notes named `index.md` / `_index.md` stay searchable and readable, but are hidden from the graph by default; toggle `SHOW_INDEX_NOTES` to include them
+- Optional slow camera drift; the compact, animated wireframe bounds box/axis triad stays in the lower-right corner
+- Smoothly morph to a separate 2D layout that keeps every note visible
 - Cartographic Paper (light) and Observatory Dark themes, saved in `localStorage`
 - Domain colors follow the top-level folder; locked notes carry an amber halo
 - Wikilink edges are solid; TF-IDF similarity edges are dashed amber, with focused-link highlighting
 - Search with `Cmd+K` or `/`
 - Filter by domain, tag, orphans, and 1-hop / 2-hop neighborhood
-- Open a note in the reader drawer; click a `[[wikilink]]` chip to fly the camera to that note
+- Open a note in the resizable reader drawer; click a `[[wikilink]]` chip to fly the camera to that note
 
 ## Nix flake
 

@@ -25,13 +25,49 @@ export function orbitCamera(camera, deltaX, deltaY) {
 }
 
 export function panCamera(camera, deltaX, deltaY) {
-  camera.targetPanX += deltaX / camera.zoom;
-  camera.targetPanY += deltaY / camera.zoom;
+  camera.targetPanX += deltaX;
+  camera.targetPanY += deltaY;
 }
 
-export function zoomCamera(camera, deltaY) {
-  const factor = deltaY > 0 ? 0.92 : 1.08;
-  camera.targetZoom = Math.max(0.65, Math.min(1.85, camera.targetZoom * factor));
+export function zoomCamera(camera, deltaY, anchor, viewport, sensitivity = 1) {
+  const factor = Math.exp(-deltaY * 0.0015 * sensitivity);
+  const nextZoom = Math.max(0.2, Math.min(6, camera.targetZoom * factor));
+  if (anchor && viewport) {
+    const centerX = viewport.width * 0.48 + (viewport.readerOpen ? -55 : 0);
+    const centerY = viewport.height / 2;
+    const graphX = (anchor.x - centerX - camera.targetPanX) / camera.targetZoom;
+    const graphY = (anchor.y - centerY - camera.targetPanY) / camera.targetZoom;
+    camera.targetPanX = anchor.x - centerX - graphX * nextZoom;
+    camera.targetPanY = anchor.y - centerY - graphY * nextZoom;
+  }
+  camera.targetZoom = nextZoom;
+}
+
+export function moveNodeToScreen(position, flatPosition, screenX, screenY, camera, viewport) {
+  const zoom = Math.max(0.001, camera.zoom);
+  const currentPoint = projectPoint(position.x, position.y, position.z, flatPosition, camera, viewport);
+  const deltaX = (screenX - currentPoint.x) / zoom;
+  const deltaY = (screenY - currentPoint.y) / zoom;
+  const nextFlat = { x: flatPosition.x + deltaX, y: flatPosition.y + deltaY };
+  const rotated = rotatePosition(position, camera);
+  const perspective = 520 / (520 + rotated.depth);
+  const rotatedX = rotated.x + deltaX / perspective;
+  const rotatedY = rotated.y + deltaY / perspective;
+  const depthMix = 1 - camera.flatMix;
+  const sinPitch = Math.sin(camera.pitch * depthMix);
+  const cosPitch = Math.cos(camera.pitch * depthMix);
+  const y1 = rotatedY * cosPitch + rotated.depth * sinPitch;
+  const z1 = -rotatedY * sinPitch + rotated.depth * cosPitch;
+  const sinYaw = Math.sin(camera.yaw * depthMix);
+  const cosYaw = Math.cos(camera.yaw * depthMix);
+  const nextPosition = {
+    x: rotatedX * cosYaw + z1 * sinYaw,
+    y: y1,
+    z: depthMix > 0.000001
+      ? (-rotatedX * sinYaw + z1 * cosYaw) / depthMix
+      : position.z,
+  };
+  return { position: nextPosition, flatPosition: nextFlat };
 }
 
 export function advanceCamera(camera, time) {

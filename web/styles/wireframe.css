@@ -122,18 +122,6 @@ a:focus-visible {
   cursor: crosshair;
 }
 
-.graph-canvas::after {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  content: "";
-  pointer-events: none;
-  background-image:
-    radial-gradient(circle at 50% 50%, transparent 0 128px, var(--grid-dot) 129px 130px, transparent 131px 228px, var(--grid-dot) 229px 230px, transparent 231px 328px, var(--grid-dot) 329px 330px, transparent 331px),
-    linear-gradient(to right, transparent calc(50% - 0.5px), var(--grid-dot) 50%, transparent calc(50% + 0.5px)),
-    linear-gradient(to bottom, transparent calc(50% - 0.5px), var(--grid-dot) 50%, transparent calc(50% + 0.5px));
-}
-
 .node-label {
   padding: 3px 6px;
   border-radius: 0;
@@ -537,13 +525,42 @@ body.reader-open .command-bar {
   right: 16px;
   bottom: 16px;
   z-index: 19;
-  width: min(360px, calc(100vw - 32px));
+  width: min(var(--reader-width, 360px), calc(100vw - 32px));
   border-radius: 0;
   background: var(--surface-lowest);
 }
 
+.reader-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  width: 9px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.reader-resize-handle::after {
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 2px;
+  height: 36px;
+  background: var(--outline-variant);
+  content: "";
+  transform: translateY(-50%);
+  transition: background var(--ease-state), height var(--ease-state);
+}
+
+.reader-resize-handle:hover::after,
+.reader-resize-handle:focus-visible::after {
+  height: 48px;
+  background: var(--secondary);
+}
+
 .reader-head {
-  padding: 12px;
+  padding: 12px 12px 12px 18px;
   border-bottom: 1px solid var(--outline-variant);
   background: var(--surface-lowest);
 }
@@ -781,7 +798,7 @@ body.reader-open .command-bar {
   }
 
   .reader {
-    width: 340px;
+    width: min(var(--reader-width, 360px), calc(100vw - 32px));
   }
 }
 
@@ -831,7 +848,12 @@ body.reader-open .command-bar {
     width: auto;
   }
 
-  .camera-dock {
+  .reader-resize-handle {
+    display: none;
+  }
+
+  .camera-controls-row,
+  .camera-controls-row .camera-dock {
     z-index: 24;
   }
 
@@ -853,9 +875,6 @@ body.reader-open .command-bar {
     font-size: 9px;
   }
 
-  .camera-dock {
-    bottom: 56px;
-  }
 }
 
 @media (max-width: 480px) {
@@ -886,6 +905,20 @@ body.reader-open .command-bar {
   touch-action: none;
   cursor: grab;
   background: transparent;
+}
+
+.graph-axes-canvas {
+  position: fixed;
+  right: 16px;
+  bottom: 60px;
+  z-index: 23;
+  width: 80px;
+  height: 80px;
+  pointer-events: none;
+}
+
+body.reader-open .graph-axes-canvas {
+  right: calc(var(--reader-width, 360px) + 38px);
 }
 
 .projection-hud {
@@ -966,14 +999,39 @@ body.reader-open .command-bar {
   }
 }
 
-.projection-telemetry {
+.camera-controls-row {
   position: fixed;
-  left: 304px;
-  bottom: 68px;
-  z-index: 10;
+  left: 50%;
+  bottom: 16px;
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+}
+
+.camera-controls-row .camera-dock {
+  position: static;
+  left: auto;
+  bottom: auto;
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: 100%;
+  transform: none;
+}
+
+.projection-telemetry {
+  position: static;
+  z-index: auto;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: 100%;
   gap: 10px;
   padding: 6px 9px;
   border: 1px solid var(--outline-variant);
@@ -993,11 +1051,29 @@ body.reader-open .command-bar {
 }
 
 @media (max-width: 860px) {
+  .camera-controls-row {
+    left: 50%;
+    right: auto;
+    bottom: 56px;
+    align-items: center;
+    gap: 4px;
+    transform: translateX(-50%);
+  }
+
+  .camera-controls-row .camera-dock {
+    position: static;
+    left: auto;
+    bottom: auto;
+    width: max-content;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    transform: none;
+  }
+
   .projection-telemetry {
-    left: 12px;
-    right: 12px;
-    bottom: 52px;
-    gap: 7px;
+    justify-content: center;
+    gap: 6px;
     padding: 4px 6px;
     font-size: 8px;
   }
@@ -1007,5 +1083,217 @@ body.reader-open .command-bar {
     max-width: 38vw;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+.graph-settings {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  z-index: 26;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(76vh, 650px);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-lowest);
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  box-shadow: var(--shadow-float);
+  animation: graph-settings-enter var(--duration-panel) var(--ease-out) both;
+}
+
+@keyframes graph-settings-enter {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes graph-settings-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.graph-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.graph-settings-head > div {
+  display: grid;
+  gap: 4px;
+}
+
+.graph-settings-head strong {
+  font-size: 11px;
+  letter-spacing: 0.05em;
+}
+
+.graph-settings-head span {
+  color: var(--on-surface-variant);
+  font-size: 9px;
+}
+
+.graph-settings-head .icon-btn {
+  flex: 0 0 30px;
+  font-size: 20px;
+}
+
+.settings-section {
+  display: grid;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+.settings-section h2 {
+  margin: 0;
+  color: var(--on-surface-variant);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+.setting-control {
+  display: grid;
+  gap: 5px;
+  font-size: 10px;
+}
+
+.setting-control > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.setting-control output {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.setting-control input[type="range"] {
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--secondary);
+  cursor: ew-resize;
+}
+
+.settings-reset {
+  width: 100%;
+  min-height: 34px;
+  margin-top: 12px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-low);
+  color: var(--on-surface);
+  font: 9px var(--font-mono);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.zoom-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-low);
+  color: var(--on-surface);
+  font: 16px var(--font-mono);
+  cursor: pointer;
+}
+
+.graph-settings-toggle {
+  white-space: nowrap;
+}
+
+.index-note-toggle {
+  margin-bottom: 8px;
+}
+
+body.reader-resizing,
+body.reader-resizing * {
+  cursor: ew-resize !important;
+  user-select: none !important;
+}
+
+.camera-dock button,
+.graph-settings button {
+  transition: transform var(--duration-feedback) var(--ease-out);
+}
+
+.camera-dock button:active,
+.graph-settings button:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-settings {
+    animation-name: graph-settings-fade;
+  }
+
+  .camera-dock button:active,
+  .graph-settings button:active {
+    transform: none;
+  }
+}
+
+@media (min-width: 861px) {
+  body.reader-open .graph-settings {
+    right: calc(var(--reader-width, 360px) + 38px);
+  }
+
+  body.reader-open .camera-controls-row {
+    left: calc((304px + 100vw - var(--reader-width, 360px) - 16px) / 2);
+    width: max-content;
+    max-width: max(0px, calc(100vw - var(--reader-width, 360px) - 336px));
+    align-items: center;
+    flex-direction: column;
+    transform: translateX(-50%);
+  }
+
+  body.reader-open .projection-telemetry {
+    width: max-content;
+    justify-content: center;
+  }
+
+  body.reader-open .camera-controls-row .camera-dock {
+    width: max-content;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  body.reader-open .camera-dock .bar-divider {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .graph-axes-canvas,
+  body.reader-open .graph-axes-canvas {
+    right: 12px;
+    bottom: calc(min(30vh, 240px) + 84px);
+  }
+
+  body.reader-open .graph-axes-canvas {
+    display: none;
+  }
+
+  .graph-settings {
+    top: 152px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: min(66vh, 560px);
+  }
+
+  .camera-dock {
+    gap: 2px;
+  }
+
+  .zoom-btn {
+    width: 26px;
+    height: 28px;
   }
 }

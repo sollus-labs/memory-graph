@@ -1,3 +1,8 @@
+export function isIndexNode(node) {
+  const filename = node.path?.split("/").at(-1) ?? "";
+  return /^_?index(?:\.md)?$/i.test(filename);
+}
+
 export function createAdjacency(edges) {
   const adjacency = new Map();
   for (const edge of edges) {
@@ -35,6 +40,7 @@ export function selectVisibleNodes(nodes, filters, adjacency) {
   return nodes.filter((node) => {
     if (filters.folders.size && !filters.folders.has(node.folder)) return false;
     if (filters.tag && !node.tags.includes(filters.tag)) return false;
+    if (!filters.showIndexNotes && isIndexNode(node) && node.id !== filters.selectedId) return false;
     if (!filters.showOrphans && node.degree === 0) return false;
     return !neighborhood || neighborhood.has(node.id);
   });

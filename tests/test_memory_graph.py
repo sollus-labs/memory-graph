@@ -361,9 +361,16 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("text/html", content_type)
         self.assertIn("memory-graph", body.lower())
-        self.assertIn('<canvas id="graph"', body)
+        self.assertRegex(body, r'<canvas\b(?=[^>]*\bid="graph")')
+        self.assertIn('id="graph-axes"', body)
         self.assertIn('type="module" src="app.js"', body)
         self.assertIn('id="projection-mode"', body)
+        self.assertIn('id="graph-settings-toggle"', body)
+        self.assertIn('id="index-notes-toggle"', body)
+        self.assertIn('id="reader-resize-handle"', body)
+        self.assertIn('class="camera-controls-row"', body)
+        self.assertIn('data-setting="centerStrength"', body)
+        self.assertIn('data-setting="linkDistance"', body)
         self.assertIn('href="styles/tokens.css"', body)
         self.assertIn('href="styles/components.css"', body)
         self.assertIn('href="styles/wireframe.css"', body)
@@ -372,6 +379,8 @@ class HttpApiTests(unittest.TestCase):
         for asset in (
             "/app.js",
             "/graph/layout.mjs",
+            "/graph/forces.mjs",
+            "/graph/canvas.mjs",
             "/graph/model.mjs",
             "/graph/palette.mjs",
             "/graph/projection.mjs",
