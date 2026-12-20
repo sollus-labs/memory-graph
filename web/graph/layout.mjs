@@ -1,3 +1,5 @@
+import { DEFAULT_GRAPH_SETTINGS } from "./forces.mjs";
+
 function groupByFolder(nodes) {
   const groups = new Map();
   for (const node of nodes) {
@@ -7,7 +9,7 @@ function groupByFolder(nodes) {
   return groups;
 }
 
-export function layoutGraph3d(nodes, graph, width, height) {
+export function layoutGraph3d(nodes, graph, width, height, settings = DEFAULT_GRAPH_SETTINGS) {
   const positions = new Map();
   const groups = groupByFolder(nodes);
   const folders = [...groups.keys()].sort((a, b) => a.localeCompare(b));
@@ -33,8 +35,8 @@ export function layoutGraph3d(nodes, graph, width, height) {
   });
 
   const springs = [
-    ...graph.wikilink_edges.map((edge) => ({ ...edge, rest: 62 })),
-    ...graph.semantic_edges.map((edge) => ({ ...edge, rest: 94 })),
+    ...graph.wikilink_edges.map((edge) => ({ ...edge, rest: settings.linkDistance / 1.8, strength: 0.006 * settings.linkStrength })),
+    ...graph.semantic_edges.map((edge) => ({ ...edge, rest: settings.linkDistance * 1.48 / 1.8, strength: 0.006 * settings.linkStrength })),
   ];
   const velocities = new Map(nodes.map((node) => [node.id, { x: 0, y: 0, z: 0 }]));
   const iterations = nodes.length > 300 ? 28 : nodes.length > 100 ? 44 : 72;
@@ -57,9 +59,9 @@ export function layoutGraph3d(nodes, graph, width, height) {
           dz = (i + j + 1) * 0.07;
           distance = Math.hypot(dx, dy, dz);
         }
-        const minimum = left.folder === right.folder ? 42 : 31;
+        const minimum = (left.folder === right.folder ? 42 : 31) * (0.7 + settings.repelStrength / 33.3);
         if (distance < minimum) {
-          const magnitude = (minimum - distance) * 0.024 / distance;
+          const magnitude = (minimum - distance) * 0.024 * settings.repelStrength / 10 / distance;
           const fx = dx * magnitude;
           const fy = dy * magnitude;
           const fz = dz * magnitude;
@@ -78,7 +80,7 @@ export function layoutGraph3d(nodes, graph, width, height) {
       let dy = b.y - a.y;
       let dz = b.z - a.z;
       const distance = Math.hypot(dx, dy, dz) || 0.01;
-      const magnitude = (distance - spring.rest) * 0.006 / distance;
+      const magnitude = (distance - spring.rest) * spring.strength / distance;
       dx *= magnitude; dy *= magnitude; dz *= magnitude;
       const fa = forces.get(spring.source);
       const fb = forces.get(spring.target);
@@ -90,9 +92,10 @@ export function layoutGraph3d(nodes, graph, width, height) {
       const position = positions.get(node.id);
       const velocity = velocities.get(node.id);
       const force = forces.get(node.id);
-      velocity.x = (velocity.x + force.x - position.x * 0.00055) * 0.72;
-      velocity.y = (velocity.y + force.y - position.y * 0.00055) * 0.72;
-      velocity.z = (velocity.z + force.z - position.z * 0.0008) * 0.72;
+      const centerStrength = settings.centerStrength / 0.25;
+      velocity.x = (velocity.x + force.x - position.x * 0.00055 * centerStrength) * 0.72;
+      velocity.y = (velocity.y + force.y - position.y * 0.00055 * centerStrength) * 0.72;
+      velocity.z = (velocity.z + force.z - position.z * 0.0008 * centerStrength) * 0.72;
       const speed = Math.hypot(velocity.x, velocity.y, velocity.z);
       if (speed > 4) {
         velocity.x *= 4 / speed;
@@ -113,7 +116,7 @@ export function layoutGraph3d(nodes, graph, width, height) {
   return positions;
 }
 
-export function layoutGraph2d(nodes, graph, width, height) {
+export function layoutGraph2d(nodes, graph, width, height, settings = DEFAULT_GRAPH_SETTINGS) {
   const positions = new Map();
   const groups = groupByFolder(nodes);
   const folders = [...groups.keys()].sort((a, b) => a.localeCompare(b));
@@ -144,8 +147,8 @@ export function layoutGraph2d(nodes, graph, width, height) {
   });
 
   const springs = [
-    ...graph.wikilink_edges.map((edge) => ({ ...edge, rest: 92, strength: 0.006 })),
-    ...graph.semantic_edges.map((edge) => ({ ...edge, rest: 135, strength: 0.0035 })),
+    ...graph.wikilink_edges.map((edge) => ({ ...edge, rest: settings.linkDistance / 1.2, strength: 0.006 * settings.linkStrength })),
+    ...graph.semantic_edges.map((edge) => ({ ...edge, rest: settings.linkDistance * 1.48 / 1.2, strength: 0.0035 * settings.linkStrength })),
   ];
   const velocities = new Map(nodes.map((node) => [node.id, { x: 0, y: 0 }]));
   const iterations = nodes.length > 300 ? 28 : nodes.length > 100 ? 42 : 64;
@@ -166,9 +169,9 @@ export function layoutGraph2d(nodes, graph, width, height) {
           dy = (j + 1) * 0.09;
           distance = Math.hypot(dx, dy);
         }
-        const minimum = left.folder === right.folder ? 64 : 48;
+        const minimum = (left.folder === right.folder ? 64 : 48) * (0.7 + settings.repelStrength / 33.3);
         if (distance < minimum) {
-          const magnitude = (minimum - distance) * 0.035 / distance;
+          const magnitude = (minimum - distance) * 0.035 * settings.repelStrength / 10 / distance;
           const fx = dx * magnitude;
           const fy = dy * magnitude;
           forces.get(left.id).x += fx;
@@ -200,8 +203,9 @@ export function layoutGraph2d(nodes, graph, width, height) {
       const center = centers.get(node.folder);
       const velocity = velocities.get(node.id);
       const force = forces.get(node.id);
-      velocity.x = (velocity.x + force.x + (center.x - position.x) * 0.0018) * 0.68;
-      velocity.y = (velocity.y + force.y + (center.y - position.y) * 0.0018) * 0.68;
+      const centerStrength = settings.centerStrength / 0.25;
+      velocity.x = (velocity.x + force.x + (center.x - position.x) * 0.0018 * centerStrength) * 0.68;
+      velocity.y = (velocity.y + force.y + (center.y - position.y) * 0.0018 * centerStrength) * 0.68;
       const speed = Math.hypot(velocity.x, velocity.y);
       if (speed > 5) {
         velocity.x *= 5 / speed;

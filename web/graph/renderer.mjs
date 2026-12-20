@@ -1,6 +1,6 @@
 import { getNeighborhood } from "./model.mjs";
 import { folderColor, hashFolder } from "./palette.mjs";
-import { projectNode, projectPoint } from "./projection.mjs";
+import { projectNode, rotatePosition } from "./projection.mjs";
 
 const BOUNDS_VERTICES = [
   [-170, -150, -150], [170, -150, -150], [170, 150, -150], [-170, 150, -150],
@@ -19,52 +19,35 @@ function linkColor(edge, focus, focusId, theme) {
   return theme === "dark" ? `rgba(242,242,242,${alpha})` : `rgba(38,38,38,${alpha})`;
 }
 
-function drawRadar(context, viewport, theme) {
-  const centerX = viewport.width * 0.48 + (viewport.readerOpen ? -55 : 0);
-  const centerY = viewport.height / 2;
-  context.save();
-  context.strokeStyle = theme === "dark" ? "rgba(242,242,242,0.05)" : "rgba(38,38,38,0.06)";
-  context.lineWidth = 1;
-  [120, 220].forEach((radius, index) => {
-    context.beginPath();
-    context.setLineDash(index ? [3, 5] : []);
-    context.arc(centerX, centerY, radius, 0, Math.PI * 2);
-    context.stroke();
-  });
-  context.setLineDash([]);
-  context.strokeStyle = theme === "dark" ? "rgba(242,242,242,0.035)" : "rgba(38,38,38,0.04)";
-  context.beginPath();
-  context.moveTo(centerX - 330, centerY);
-  context.lineTo(centerX + 330, centerY);
-  context.moveTo(centerX, centerY - 330);
-  context.lineTo(centerX, centerY + 330);
-  context.stroke();
-  context.restore();
-}
-
 function drawBounds(context, camera, viewport, theme) {
   if (!camera.showBounds) return;
-  const project = (x, y, z) => projectPoint(x, y, z, undefined, camera, viewport);
-  const corners = BOUNDS_VERTICES.map(([x, y, z]) => project(x, y, z));
+  const centerX = 40;
+  const centerY = 40;
+  const scale = 0.16;
+  const project = ([x, y, z]) => {
+    const rotated = rotatePosition({ x, y, z }, camera);
+    return { x: centerX + rotated.x * scale, y: centerY + rotated.y * scale };
+  };
+  const corners = BOUNDS_VERTICES.map(project);
   context.save();
-  context.strokeStyle = theme === "dark" ? "rgba(242,242,242,0.10)" : "rgba(38,38,38,0.12)";
+  context.fillStyle = theme === "dark" ? "rgba(8,8,8,0.58)" : "rgba(247,247,245,0.7)";
+  context.fillRect(centerX - 39, centerY - 39, 78, 78);
+  context.strokeStyle = theme === "dark" ? "rgba(242,242,242,0.18)" : "rgba(38,38,38,0.2)";
   context.lineWidth = 1;
-  context.setLineDash([3, 5]);
+  context.setLineDash([3, 4]);
   for (const [start, end] of BOUNDS_EDGES) {
     context.beginPath();
     context.moveTo(corners[start].x, corners[start].y);
     context.lineTo(corners[end].x, corners[end].y);
     context.stroke();
   }
-  context.restore();
-
-  const origin = project(0, 0, 0);
+  context.setLineDash([]);
+  const origin = project([0, 0, 0]);
   const axes = [
-    { point: project(90, 0, 0), label: "X", color: theme === "dark" ? "rgba(242,242,242,0.45)" : "rgba(38,38,38,0.45)" },
-    { point: project(0, -90, 0), label: "Y", color: theme === "dark" ? "rgba(242,242,242,0.45)" : "rgba(38,38,38,0.45)" },
-    { point: project(0, 0, 90), label: "Z", color: theme === "dark" ? "rgba(243,168,113,0.75)" : "rgba(144,77,24,0.72)" },
+    { point: project([90, 0, 0]), label: "X", color: theme === "dark" ? "rgba(242,242,242,0.68)" : "rgba(38,38,38,0.68)" },
+    { point: project([0, -90, 0]), label: "Y", color: theme === "dark" ? "rgba(242,242,242,0.68)" : "rgba(38,38,38,0.68)" },
+    { point: project([0, 0, 90]), label: "Z", color: theme === "dark" ? "rgba(243,168,113,0.9)" : "rgba(144,77,24,0.9)" },
   ];
-  context.save();
   context.font = "600 9px ui-monospace, SFMono-Regular, Menlo, monospace";
   for (const axis of axes) {
     context.strokeStyle = axis.color;
@@ -81,10 +64,9 @@ function drawBounds(context, camera, viewport, theme) {
 export function drawGraphFrame(context, options) {
   const {
     nodes, edges, positions3d, positions2d, camera, viewport, theme, adjacency, time,
+    settings = { nodeSize: 1, linkThickness: 1 },
   } = options;
   context.clearRect(0, 0, viewport.width, viewport.height);
-  drawRadar(context, viewport, theme);
-  drawBounds(context, camera, viewport, theme);
 
   const focusId = camera.hoverId || camera.selectedId;
   const focus = focusId ? getNeighborhood(adjacency, focusId, 1) : null;
@@ -108,7 +90,7 @@ export function drawGraphFrame(context, options) {
     context.moveTo(source.x, source.y);
     context.lineTo(target.x, target.y);
     context.strokeStyle = linkColor(edge, focus, focusId, theme);
-    context.lineWidth = highlighted ? 1.6 : 1;
+    context.lineWidth = (highlighted ? 1.6 : 1) * settings.linkThickness;
     context.stroke();
     context.restore();
   }
@@ -118,7 +100,7 @@ export function drawGraphFrame(context, options) {
     const hovered = node.id === camera.hoverId;
     const neighbor = focus ? focus.has(node.id) : true;
     const depthAlpha = Math.max(0.32, Math.min(1, 0.78 - point.depth / 420));
-    const radius = (selected ? 7.5 : hovered ? 6.5 : 5) * Math.max(0.7, Math.min(1.35, point.scale));
+    const radius = (selected ? 7.5 : hovered ? 6.5 : 5) * Math.max(0.7, Math.min(1.35, point.scale)) * settings.nodeSize;
     context.save();
     context.globalAlpha = selected ? 1 : depthAlpha * (neighbor ? 1 : 0.5);
 
@@ -155,6 +137,10 @@ export function drawGraphFrame(context, options) {
       context.fillText(node.title, point.x, point.y + radius + 14, 210);
     }
     context.restore();
+  }
+  if (options.axesContext) {
+    options.axesContext.clearRect(0, 0, 80, 80);
+    drawBounds(options.axesContext, camera, { width: 80, height: 80 }, theme);
   }
   return projectedById;
 }
