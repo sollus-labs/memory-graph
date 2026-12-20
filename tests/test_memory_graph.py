@@ -299,19 +299,36 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn("text/html", content_type)
         self.assertIn("memory-graph", body.lower())
         self.assertIn('<canvas id="graph"', body)
+        self.assertIn('type="module" src="app.js"', body)
         self.assertIn('id="projection-mode"', body)
+        self.assertIn('href="styles/tokens.css"', body)
+        self.assertIn('href="styles/components.css"', body)
+        self.assertIn('href="styles/wireframe.css"', body)
         self.assertNotIn("3d-force-graph.min.js", body)
 
-        status, script, content_type = self._get("/app.js")
-        self.assertEqual(status, 200)
-        self.assertIn("javascript", content_type)
-        self.assertIn('getContext("2d"', script)
-        self.assertIn("function projectPoint", script)
-        self.assertIn("function drawBounds", script)
-        self.assertIn("function renderGraph", script)
-        self.assertIn("positions2dById", script)
-        self.assertIn("layoutGraphNodes2d", script)
-        self.assertNotIn("ForceGraph3D", script)
+        for asset in (
+            "/app.js",
+            "/graph/layout.mjs",
+            "/graph/model.mjs",
+            "/graph/palette.mjs",
+            "/graph/projection.mjs",
+            "/graph/renderer.mjs",
+            "/ui/hud.mjs",
+            "/ui/markdown.mjs",
+            "/ui/reader.mjs",
+            "/ui/search.mjs",
+        ):
+            with self.subTest(asset=asset):
+                asset_status, content, asset_type = self._get(asset)
+                self.assertEqual(asset_status, 200)
+                self.assertIn("javascript", asset_type)
+                self.assertTrue(content.strip())
+        for asset in ("/styles/tokens.css", "/styles/components.css", "/styles/wireframe.css"):
+            with self.subTest(asset=asset):
+                asset_status, content, asset_type = self._get(asset)
+                self.assertEqual(asset_status, 200)
+                self.assertIn("text/css", asset_type)
+                self.assertTrue(content.strip())
 
     def test_knowledge_dir_is_never_written(self) -> None:
         before = {

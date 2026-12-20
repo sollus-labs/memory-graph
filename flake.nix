@@ -26,7 +26,8 @@
               runHook preInstall
               mkdir -p $out/share/memory-graph/web $out/bin
               cp -r memory_graph $out/share/memory-graph/
-              cp web/index.html web/styles.css web/app.js web/favicon.svg $out/share/memory-graph/web/
+              cp web/index.html web/app.js web/favicon.svg $out/share/memory-graph/web/
+              cp -r web/graph web/ui web/styles $out/share/memory-graph/web/
               makeWrapper ${pkgs.python3}/bin/python3 $out/bin/memory-graph \
                 --add-flags "-m memory_graph" \
                 --prefix PYTHONPATH : $out/share/memory-graph \
@@ -73,6 +74,16 @@
               echo ok > $out/ok
             '';
           };
+          frontend-tests = pkgs.runCommand "memory-graph-frontend-tests" {
+            nativeBuildInputs = [ pkgs.nodejs ];
+          } ''
+            cp -r ${self}/web $TMPDIR/web
+            cp -r ${self}/tests-js $TMPDIR/tests-js
+            cd $TMPDIR
+            node --test tests-js/*.test.mjs
+            mkdir -p $out
+            echo ok > $out/ok
+          '';
         });
     };
 }

@@ -103,7 +103,7 @@ class MemoryGraphHandler(BaseHTTPRequestHandler):
             self.send_error(404, "not found")
             return
         content_type = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
-        if target.suffix == ".js":
+        if target.suffix in {".js", ".mjs"}:
             content_type = "application/javascript; charset=utf-8"
         elif target.suffix == ".css":
             content_type = "text/css; charset=utf-8"
