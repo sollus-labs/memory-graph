@@ -47,7 +47,9 @@ nix flake check
 
 Supported systems: `x86_64-linux`, `aarch64-linux`, `x86_64-darwin`, `aarch64-darwin`.
 
-The flake exposes `packages.<system>.default` and `packages.<system>.memory-graph`. Its runtime contains only the Python backend and the active Canvas UI assets; legacy 3D-renderer bundles under `web/vendor/` are not packaged or loaded.
+The flake exposes `packages.<system>.default` and `packages.<system>.memory-graph`. Its runtime contains only the Python backend and active frontend modules/styles; legacy 3D-renderer bundles under `web/vendor/` are not packaged or loaded.
+
+The browser app uses native ES modules without a frontend bundler: `web/graph/` owns layout, projection, graph relationships, palette and Canvas rendering; `web/ui/` owns the note reader, Markdown, search, and filter HUD. `web/app.js` orchestrates state and events. The stylesheet links are intentionally ordered `tokens.css`, `components.css`, then `wireframe.css` so the current visual cascade is preserved.
 
 ## NixOS module
 
@@ -72,7 +74,15 @@ The unit is hardened with `ProtectSystem=strict`, `ProtectHome=true`, `PrivateTm
 ## Tests
 
 ```bash
-python3 -m unittest tests.test_memory_graph
+python3 -m unittest discover -s tests -p 'test_*.py'
+node --test tests-js/*.test.mjs
+nix flake check
 ```
 
-The fixture vault lives in `tests/fixtures/vault/`.
+The frontend uses native ES modules without a bundler: `web/graph/` contains
+graph layout, projection, relationship, palette, and Canvas-rendering modules;
+`web/ui/` contains the HUD, Markdown, reader, and search modules. `web/app.js`
+orchestrates shared state. Stylesheets load in tokens/components/wireframe
+order, preserving the established cascade. Node.js is used for development and
+flake checks only, not by the runtime UI or NixOS service. The fixture vault
+lives in `tests/fixtures/vault/`.
