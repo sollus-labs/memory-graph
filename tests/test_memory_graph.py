@@ -251,6 +251,69 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(payload["ok"], True)
         self.assertEqual(payload["nodes"], 6)
 
+    def test_metrics_endpoint_exposes_prometheus_metrics(self) -> None:
+        health_status, _, _ = self._get("/api/health")
+        self.assertEqual(health_status, 200)
+
+        status, body, content_type = self._get("/metrics")
+        self.assertEqual(status, 200)
+        self.assertIn("text/plain", content_type)
+        self.assertIn("version=0.0.4", content_type)
+        self.assertIn('app_build_info{app="memory-graph",sha="', body)
+        self.assertIn("memory_graph_notes_total 6\n", body)
+        self.assertIn('memory_graph_edges_total{kind="wikilink"} ', body)
+        self.assertIn('memory_graph_edges_total{kind="semantic"} ', body)
+        self.assertIn(
+            'memory_graph_http_requests_total{path="/api/health",status="200"} ',
+            body,
+        )
+
+    def test_metrics_uses_git_sha_env_and_tracks_request_statuses(self) -> None:
+        previous = os.environ.get("GIT_SHA")
+        os.environ["GIT_SHA"] = "abc1234"
+        try:
+            server = create_server(
+                host="127.0.0.1",
+                port=0,
+                knowledge_dir=FIXTURE_VAULT,
+                web_dir=Path(__file__).resolve().parents[1] / "web",
+            )
+        finally:
+            if previous is None:
+                os.environ.pop("GIT_SHA", None)
+            else:
+                os.environ["GIT_SHA"] = previous
+
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            def fetch(path: str) -> tuple[int, str]:
+                conn = HTTPConnection("127.0.0.1", port, timeout=5)
+                conn.request("GET", path)
+                resp = conn.getresponse()
+                text = resp.read().decode("utf-8", errors="replace")
+                conn.close()
+                return resp.status, text
+
+            self.assertEqual(fetch("/api/health")[0], 200)
+            self.assertEqual(fetch("/api/does-not-exist")[0], 404)
+            status, body = fetch("/metrics")
+            self.assertEqual(status, 200)
+            self.assertIn('app_build_info{app="memory-graph",sha="abc1234"} 1\n', body)
+            self.assertIn(
+                'memory_graph_http_requests_total{path="/api/health",status="200"} 1\n',
+                body,
+            )
+            self.assertIn(
+                'memory_graph_http_requests_total{path="/api/*",status="404"} 1\n',
+                body,
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
     def test_graph_endpoint(self) -> None:
         status, payload, _ = self._get("/api/graph")
         self.assertEqual(status, 200)
