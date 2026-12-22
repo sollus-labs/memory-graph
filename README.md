@@ -51,7 +51,7 @@ nix flake check
 
 Supported systems: `x86_64-linux`, `aarch64-linux`, `x86_64-darwin`, `aarch64-darwin`.
 
-The flake exposes `packages.<system>.default` and `packages.<system>.memory-graph`. Its runtime contains only the Python backend and active frontend modules/styles; legacy 3D-renderer bundles under `web/vendor/` are not packaged or loaded.
+The flake exposes `packages.<system>.default` and `packages.<system>.memory-graph`. Its runtime contains only the Python backend and active frontend modules/styles.
 
 The browser app uses native ES modules without a frontend bundler: `web/graph/` owns layout, projection, graph relationships, palette and Canvas rendering; `web/ui/` owns the note reader, Markdown, search, and filter HUD. `web/app.js` orchestrates state and events. The stylesheet links are intentionally ordered `tokens.css`, `components.css`, then `wireframe.css` so the current visual cascade is preserved.
 

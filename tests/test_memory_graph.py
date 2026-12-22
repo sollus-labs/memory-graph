@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -368,6 +369,17 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn('id="graph-settings-toggle"', body)
         self.assertIn('id="index-notes-toggle"', body)
         self.assertIn('id="reader-resize-handle"', body)
+        self.assertIn('id="stage-controls"', body)
+        stage_match = re.search(
+            r'<div class="stage-controls" id="stage-controls">(.*?)</div>\s*<div id="hover-tooltip"',
+            body,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(stage_match, msg="stage-controls must wrap HUD and command bar only")
+        stage_inner = stage_match.group(1)
+        self.assertIn('class="projection-hud"', stage_inner)
+        self.assertIn('id="command-bar"', stage_inner)
+        self.assertNotIn("hover-tooltip", stage_inner)
         self.assertIn('class="camera-controls-row"', body)
         self.assertIn('data-setting="centerStrength"', body)
         self.assertIn('data-setting="linkDistance"', body)

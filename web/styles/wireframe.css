@@ -163,26 +163,21 @@ a:focus-visible {
 
 .stage-controls {
   position: fixed;
-  top: 50%;
-  left: 320px;
+  top: 12px;
+  left: 50%;
   z-index: 20;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 6px;
   width: max-content;
-  transform: translateY(-50%);
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
   pointer-events: none;
-  max-width: calc(100vw - 640px);
 }
 
 .stage-controls > * {
   pointer-events: auto;
-}
-
-body.reader-open .stage-controls {
-  left: 320px;
-  max-width: max(160px, calc(100vw - var(--reader-width, 360px) - 352px));
 }
 
 .command-bar {
@@ -795,22 +790,7 @@ body.reader-open .stage-controls {
   font-size: 11px;
 }
 
-@media (min-width: 1101px) {
-  .stage-controls,
-  body.reader-open .stage-controls {
-    left: 320px;
-    transform: translateY(-50%);
-  }
-}
-
 @media (max-width: 1100px) {
-  .stage-controls,
-  body.reader-open .stage-controls {
-    left: 304px;
-    max-width: calc(100vw - 320px);
-    transform: translateY(-50%);
-  }
-
   .command-bar {
     flex-wrap: wrap;
   }
@@ -823,9 +803,9 @@ body.reader-open .stage-controls {
 @media (max-width: 860px) {
   .stage-controls,
   body.reader-open .stage-controls {
-    left: 12px;
+    left: 50%;
     max-width: calc(100vw - 24px);
-    transform: translateY(-50%);
+    transform: translateX(-50%);
   }
 
   .command-bar {
@@ -1260,6 +1240,12 @@ body.reader-resizing * {
 @media (min-width: 861px) {
   body.reader-open .graph-settings {
     right: calc(var(--reader-width, 360px) + 38px);
+  }
+
+  body.reader-open .stage-controls {
+    left: calc((304px + 100vw - var(--reader-width, 360px) - 16px) / 2);
+    max-width: max(0px, calc(100vw - var(--reader-width, 360px) - 336px));
+    transform: translateX(-50%);
   }
 
   body.reader-open .camera-controls-row {
