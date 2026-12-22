@@ -161,20 +161,38 @@ a:focus-visible {
   -webkit-backdrop-filter: none;
 }
 
-.command-bar {
-  top: 16px;
+.stage-controls {
+  position: fixed;
+  top: 50%;
   left: 320px;
-  right: auto;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   width: max-content;
+  transform: translateY(-50%);
+  pointer-events: none;
   max-width: calc(100vw - 640px);
+}
+
+.stage-controls > * {
+  pointer-events: auto;
+}
+
+body.reader-open .stage-controls {
+  left: 320px;
+  max-width: max(160px, calc(100vw - var(--reader-width, 360px) - 352px));
+}
+
+.command-bar {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
   gap: 4px;
   padding: 5px;
   transform: none;
   transition: none;
-}
-
-body.reader-open .command-bar {
-  left: 320px;
 }
 
 .search-pill {
@@ -778,22 +796,22 @@ body.reader-open .command-bar {
 }
 
 @media (min-width: 1101px) {
-  .command-bar,
-  body.reader-open .command-bar {
+  .stage-controls,
+  body.reader-open .stage-controls {
     left: 320px;
-    right: auto;
-    transform: none;
+    transform: translateY(-50%);
   }
 }
 
 @media (max-width: 1100px) {
-  .command-bar,
-  body.reader-open .command-bar {
+  .stage-controls,
+  body.reader-open .stage-controls {
     left: 304px;
-    right: 16px;
-    width: auto;
-    max-width: none;
-    transform: none;
+    max-width: calc(100vw - 320px);
+    transform: translateY(-50%);
+  }
+
+  .command-bar {
     flex-wrap: wrap;
   }
 
@@ -803,12 +821,14 @@ body.reader-open .command-bar {
 }
 
 @media (max-width: 860px) {
-  .command-bar,
-  body.reader-open .command-bar {
-    top: 12px;
+  .stage-controls,
+  body.reader-open .stage-controls {
     left: 12px;
-    right: 12px;
-    width: auto;
+    max-width: calc(100vw - 24px);
+    transform: translateY(-50%);
+  }
+
+  .command-bar {
     gap: 4px;
     padding: 4px;
   }
@@ -922,13 +942,13 @@ body.reader-open .graph-axes-canvas {
 }
 
 .projection-hud {
-  position: fixed;
-  top: 68px;
-  left: 304px;
+  position: relative;
   z-index: 10;
   display: flex;
   align-items: center;
   gap: 10px;
+  width: max-content;
+  max-width: 100%;
   padding: 6px 9px;
   border: 1px solid var(--outline-variant);
   background: var(--chrome);
@@ -983,8 +1003,6 @@ body.reader-open .graph-axes-canvas {
 
 @media (max-width: 860px) {
   .projection-hud {
-    top: 98px;
-    left: 12px;
     gap: 6px;
     padding: 5px 7px;
   }
@@ -1272,8 +1290,9 @@ body.reader-resizing * {
 @media (max-width: 860px) {
   .graph-axes-canvas,
   body.reader-open .graph-axes-canvas {
+    top: 12px;
     right: 12px;
-    bottom: calc(min(30vh, 240px) + 84px);
+    bottom: auto;
   }
 
   body.reader-open .graph-axes-canvas {
